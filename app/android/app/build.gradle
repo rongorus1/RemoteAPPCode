@@ -22,7 +22,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        debug {
+            // Ruta explícita: en CI el AGP no siempre lee ~/.android/debug.keystore
+            // (según ANDROID_USER_HOME) y generaría una clave nueva en cada build,
+            // rompiendo las actualizaciones. OCP_KEYSTORE permite sobrescribirla.
+            storeFile file(System.getenv("OCP_KEYSTORE") ?: (System.getProperty("user.home") + "/.android/debug.keystore"))
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
