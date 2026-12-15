@@ -44,11 +44,13 @@ jobs:
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          mkdir -p "$HOME/.android"
-          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-            chmod 600 "$HOME/.android/debug.keystore"
+          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
+            echo "::error::Falta el secreto DEBUG_KEYSTORE_B64: la APK quedaría firmada con otra clave y no podría instalarse encima de la existente."
+            exit 1
           fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
 
       - name: Dependencias y sync de Capacitor
         working-directory: app
@@ -61,6 +63,20 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      - name: Verificar firma del APK
+        working-directory: app/android
+        env:
+          FIRMA_ESPERADA: b0d78f961ad8a9421482ee368a97f5b4800ed45f9346d46f3dbd8bc3671ef345
+        run: |
+          CERT=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs \
+            app/build/outputs/apk/debug/app-debug.apk \
+            | sed -n 's/^V[0-9] Signer: certificate SHA-256 digest: //p' | head -n1)
+          echo "Firma de la APK: $CERT"
+          if [ "$CERT" != "$FIRMA_ESPERADA" ]; then
+            echo "::error::La APK no está firmada con la clave de las instalaciones existentes; la actualización fallaría con 'App not installed'."
+            exit 1
+          fi
 
       - name: Subir artifact
         uses: actions/upload-artifact@v4
