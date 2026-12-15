@@ -23,9 +23,17 @@ APK resultante: `android/app/build/outputs/apk/debug/app-debug.apk`.
 Cópiala al teléfono (USB/Drive) e instálala (permite orígenes desconocidos solo para
 esa instalación). Es una build **debug** de uso personal, no publicada en Play Store.
 
-APK compilada el 2026-12-14: 5.298.377 bytes (5,05 MiB),
-`package com.rongorus.opencodepocket`, versión 1.1.0 (versionCode 2), `minSdk 26`, `targetSdk 37`.
-SHA-256: `359051211CB242F7258F40D3B3E07C449970A57AE43BB7D71B3CDF7DD058C6DC`.
+APK compilada el 2026-12-14: 5.299.233 bytes (5,05 MiB),
+`package com.rongorus.opencodepocket`, versión 1.2.0 (versionCode 3), `minSdk 26`, `targetSdk 37`.
+SHA-256 local: `AD958B828AA4CDA7BD8FEB427F88BB9167C6E3BAAF0961DEBD23F68D554B9E7F`.
+Cambios v1.2.0:
+- Re-sincronización robusta: al reconectar, al volver a primer plano y tras cada
+  ejecución (`session.execution.succeeded/failed/interrupted`) se recargan sesiones e
+  historial; respaldo de polling cada 15 s en primer plano.
+- Estado de sesiones derivado del servidor (`time.busy`/`time.idle`) en cada refresco,
+  conservando solo permisos pendientes; título local si el servidor aún no lo tiene.
+- El mensaje enviado dispara refresco de lista y la respuesta final se reconstruye del
+  servidor aunque se pierdan eventos SSE.
 Cambios v1.1.0:
 - Historial y eventos adaptados al contrato real 2.5.1 (mensajes planos, SSE con payload
   en `data`, permisos vía `resources`, estado por `time.busy/idle`).

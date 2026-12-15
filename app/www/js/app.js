@@ -35,7 +35,7 @@ const S = {
   hasPin: false,
   unlocked: false,
   pinSetup: null,
-  appVersion: "1.1.0",
+  appVersion: "1.2.0",
   update: null
 };
 function freshOb() {
@@ -156,16 +156,23 @@ function connBanner() {
 }
 function setConn(state, attempt) {
   const prev = S.conn;
+  const wasDisconnected = prev === "reconnecting" || prev === "connecting";
   S.conn = state; S.connAttempt = attempt || 0;
   patchConn();
-  if ((prev === "reconnecting" || prev === "connecting") && state === "connected") {
+  if (wasDisconnected && state === "connected") {
     const b = $("#connbanner");
     if (b) {
       b.innerHTML = `<div class="banner good" id="restored">✅ Conexión restablecida</div>`;
       setTimeout(() => { const x = $("#restored"); if (x) { x.style.opacity = "0"; x.style.transition = "opacity .5s"; setTimeout(() => { x.remove(); patchConn(); }, 520); } }, 2000);
     }
     toast("Conexión restablecida");
-    if (S.backend === "real") loadSessions().catch(() => {});
+  }
+  // Al conectar (primera vez o tras reconectar) resincronizar con el servidor:
+  // sesiones + historial de la conversación abierta (por si se perdieron eventos).
+  if (state === "connected" && prev !== "connected" && S.backend === "real") {
+    loadSessions().catch(() => {});
+    const open = S.sessions.find(x => x.id === S.activeId);
+    if (open && S.screen === "chat" && S.unlocked) loadHistory(open);
   }
   if (state === "autherror") toast("🔑 La llave ya no es válida. Configura la conexión de nuevo.");
   else if (state === "offline" && prev === "connected" && S.prefs.notifConn) toast("📴 Se perdió la conexión con tu PC");
@@ -715,25 +722,41 @@ function mapSession(x) {
   // v2: el estado se deduce de time.busy vs time.idle (no hay campo status)
   const tm = x.time || {};
   const working = typeof tm.busy === "number" && tm.busy > (tm.idle || 0);
-  return { id: x.id, title: x.title || "Conversación", status: working ? "working" : "idle", ts, snippet: "Toca para ver la conversación", msgs: [], isNew: false };
+  return { id: x.id, title: x.title || "", status: working ? "working" : "idle", ts, snippet: "Toca para ver la conversación", msgs: [], isNew: false };
 }
 async function loadSessions() {
   if (!S.client) return;
   const list = await S.client.listSessions();
   const mapped = list.map(mapSession).filter(s => s.id);
-  // conservar estado en vivo y mensajes ya cargados
+  const refresh = [];
   for (const m of mapped) {
     const old = S.sessions.find(x => x.id === m.id);
-    if (old) { m.status = old.status; m.msgs = old.msgs; m.snippet = old.snippet !== "Toca para ver la conversación" ? old.snippet : m.snippet; }
-    else {
+    if (old) {
+      const pendingPerm = old.msgs.some(x => x.kind === "permission" && x.state === "pending");
+      // El estado lo manda el servidor (time.busy/idle); solo un permiso pendiente manda sobre él.
+      if (pendingPerm) m.status = "permission";
+      // terminó mientras no estábamos mirando (o se perdió el evento): refrescar historial
+      if (old.status === "working" && m.status === "idle") refresh.push(m.id);
+      m.msgs = old.msgs;
+      m.snippet = old.snippet !== "Toca para ver la conversación" ? old.snippet : m.snippet;
+      // si el servidor aún no tiene título, conservar el título local (p. ej. primer mensaje)
+      if (!m.title && old.title) m.title = old.title;
+    } else {
       const cm = cache.loadMessages(m.id);
       if (cm && cm.some(x => x.kind === "permission" && x.state === "pending")) m.status = "permission";
     }
+    if (!m.title) m.title = "Conversación";
   }
   mapped.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const sig = arr => arr.map(s => [s.id, s.title, s.status, s.ts, s.snippet].join("|")).join(";");
+  const changed = sig(mapped) !== sig(S.sessions);
   S.sessions = mapped;
   cache.saveSessions(mapped);
-  if (S.screen === "home" || S.screen === "sessions") render();
+  if (changed && (S.screen === "home" || S.screen === "sessions")) render();
+  for (const id of refresh) {
+    const s = S.sessions.find(x => x.id === id);
+    if (s) loadHistory(s);
+  }
 }
 function toolMeta(name) {
   switch (String(name || "").toLowerCase()) {
@@ -859,6 +882,7 @@ function handleServerEvent(evt) {
       break;
     case "session.idle":
       finalizeSession(sid);
+      syncSessionAfterRun(sid);
       break;
     case "session.status": {
       const st = typeof p.status === "string" ? p.status : (p.status && p.status.type) || "";
@@ -900,6 +924,8 @@ function handleServerEvent(evt) {
         s.status = "working";
         if (chatOpen(sid)) { setChip("working"); setStatusText("⚙️ Qué pasa ahora: el agente está trabajando en tu PC."); }
         else if (S.screen === "home" || S.screen === "sessions") render();
+      } else {
+        loadSessions().catch(() => {});
       }
       break;
     }
@@ -907,6 +933,7 @@ function handleServerEvent(evt) {
     case "session.execution.failed":
     case "session.execution.interrupted":
       finalizeSession(sid);
+      syncSessionAfterRun(sid);
       break;
     case "session.error":
       toast("⚠️ El agente reportó un error en tu PC");
@@ -967,6 +994,19 @@ function finalizeSession(sid) {
     setStatusText(s.status === "permission" ? "🛡️ El agente necesita tu permiso para continuar." : "💬 Esperando tu próximo mensaje.");
   } else if (S.screen === "home" || S.screen === "sessions") render();
   if (wasWorking && s.status === "idle" && S.prefs.notifDone) { toast("✅ Tarea terminada"); vibrate(15); }
+}
+// Al terminar una ejecución, resincronizar desde el servidor pasado un instante:
+// así el texto final aparece aunque se hayan perdido deltas SSE o el evento de cierre.
+const syncTimers = new Map();
+function syncSessionAfterRun(sid) {
+  if (!sid) return;
+  if (syncTimers.has(sid)) clearTimeout(syncTimers.get(sid));
+  syncTimers.set(sid, setTimeout(() => {
+    syncTimers.delete(sid);
+    const s = S.sessions.find(x => x.id === sid);
+    if (s) loadHistory(s);
+    loadSessions().catch(() => {});
+  }, 400));
 }
 function refreshMsgList(s) {
   const list = $("#msglist");
@@ -1276,7 +1316,9 @@ async function sendFromComposer() {
     }
     await S.client.sendPrompt(s.id, text);
     cache.saveMessages(s.id, s.msgs);
-    // el resto llega por eventos SSE (streaming, herramientas, permisos)
+    // el resto llega por eventos SSE (streaming, herramientas, permisos);
+    // refrescar la lista por si el evento de inicio no llega
+    loadSessions().catch(() => {});
   } catch (e) {
     s.status = "idle";
     const msg = e.code === "auth" ? "🔑 La llave no coincide. Revisa Ajustes › Conexión."
@@ -1665,10 +1707,21 @@ document.addEventListener("visibilitychange", () => {
     hiddenAt = 0;
     if (S.backend === "real" && S.client) {
       S.client.retryNow();
-      if (S.conn === "connected") loadSessions().catch(() => {});
+      if (S.conn === "connected") {
+        loadSessions().catch(() => {});
+        const s = S.sessions.find(x => x.id === S.activeId);
+        if (s && S.screen === "chat" && S.unlocked) loadHistory(s);
+      }
     }
   }
 });
+
+// Respaldo de sincronización: si el SSE se queda callado o se pierde un evento,
+// la lista de sesiones y su estado se refrescan igualmente cada 15 s en primer plano.
+setInterval(() => {
+  if (document.visibilityState !== "visible" || S.backend !== "real" || !S.client || S.conn !== "connected" || !S.unlocked) return;
+  loadSessions().catch(() => {});
+}, 15000);
 
 /* ---------------- actualizaciones (GitHub Releases) ---------------- */
 async function checkUpdates(manual) {
@@ -1737,7 +1790,7 @@ async function boot() {
 
 // Gancho mínimo de depuración/pruebas (sin credenciales ni datos sensibles).
 window.__ocp = {
-  version: "1.1.0",
+  version: "1.2.0",
   screen: () => S.screen,
   backend: () => S.backend,
   conn: () => S.conn,
