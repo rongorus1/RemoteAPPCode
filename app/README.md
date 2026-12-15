@@ -23,9 +23,15 @@ APK resultante: `android/app/build/outputs/apk/debug/app-debug.apk`.
 Cópiala al teléfono (USB/Drive) e instálala (permite orígenes desconocidos solo para
 esa instalación). Es una build **debug** de uso personal, no publicada en Play Store.
 
-APK compilada el 2026-12-14: 5.299.233 bytes (5,05 MiB),
-`package com.rongorus.opencodepocket`, versión 1.2.0 (versionCode 3), `minSdk 26`, `targetSdk 37`.
-SHA-256 local: `AD958B828AA4CDA7BD8FEB427F88BB9167C6E3BAAF0961DEBD23F68D554B9E7F`.
+APK compilada el 2026-12-14: 5.302.401 bytes (5,06 MiB),
+`package com.rongorus.opencodepocket`, versión 1.3.0 (versionCode 4), `minSdk 26`, `targetSdk 37`.
+SHA-256 local: `9191826E589194C48B6A6C2D2D78F6B743FC0049B9CE90CB787FF06AA64CA4E7`.
+Cambios v1.3.0:
+- **Selector de modelo por sesión**: menú ⋯ del chat → «🧠 Modelo»; lista los modelos de
+  los proveedores activados en tu PC (OpenCode API gratuitos y OpenCode Go), con nivel de
+  razonamiento (variante) opcional. Usa `POST /api/session/{id}/model` y recuerda el último
+  modelo como preferido para sesiones nuevas; en sesiones nuevas lo aplica antes del primer
+  mensaje (`POST /api/model` + `/api/provider` para el catálogo).
 Cambios v1.2.0:
 - Re-sincronización robusta: al reconectar, al volver a primer plano y tras cada
   ejecución (`session.execution.succeeded/failed/interrupted`) se recargan sesiones e

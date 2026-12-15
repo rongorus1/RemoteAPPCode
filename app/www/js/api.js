@@ -85,6 +85,26 @@ export class OpenCodeClient {
     return Array.isArray(d) ? d : (d && d.data) || [];
   }
 
+  async listModels() {
+    const r = await this.request("GET", "/api/model");
+    if (!r.ok) throw httpError(r);
+    const d = r.data;
+    return Array.isArray(d) ? d : (d && d.data) || [];
+  }
+
+  async listProviders() {
+    const r = await this.request("GET", "/api/provider");
+    if (!r.ok) throw httpError(r);
+    const d = r.data;
+    return Array.isArray(d) ? d : (d && d.data) || [];
+  }
+
+  async setModel(sessionId, model) {
+    const r = await this.request("POST", `/api/session/${encodeURIComponent(sessionId)}/model`, { model });
+    if (!r.ok && r.status !== 204) throw httpError(r);
+    return true;
+  }
+
   async sendPrompt(sessionId, text) {
     const r = await this.request("POST", `/api/session/${encodeURIComponent(sessionId)}/prompt`, { text });
     if (!r.ok) throw httpError(r);

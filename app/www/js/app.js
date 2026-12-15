@@ -35,8 +35,9 @@ const S = {
   hasPin: false,
   unlocked: false,
   pinSetup: null,
-  appVersion: "1.2.0",
-  update: null
+  appVersion: "1.3.0",
+  update: null,
+  models: null, providers: null, modelsAt: 0
 };
 function freshOb() {
   return { step: 1, mode: "remote", tab: "url", url: "", link: "", keyTab: "pair", key: "", code: "", busy: false, err: "" };
@@ -171,6 +172,7 @@ function setConn(state, attempt) {
   // sesiones + historial de la conversación abierta (por si se perdieron eventos).
   if (state === "connected" && prev !== "connected" && S.backend === "real") {
     loadSessions().catch(() => {});
+    ensureModels(false).catch(() => {});
     const open = S.sessions.find(x => x.id === S.activeId);
     if (open && S.screen === "chat" && S.unlocked) loadHistory(open);
   }
@@ -722,7 +724,8 @@ function mapSession(x) {
   // v2: el estado se deduce de time.busy vs time.idle (no hay campo status)
   const tm = x.time || {};
   const working = typeof tm.busy === "number" && tm.busy > (tm.idle || 0);
-  return { id: x.id, title: x.title || "", status: working ? "working" : "idle", ts, snippet: "Toca para ver la conversación", msgs: [], isNew: false };
+  const model = x.model && x.model.id ? { id: x.model.id, providerID: x.model.providerID || "", variant: x.model.variant || "" } : null;
+  return { id: x.id, title: x.title || "", status: working ? "working" : "idle", ts, snippet: "Toca para ver la conversación", msgs: [], isNew: false, model };
 }
 async function loadSessions() {
   if (!S.client) return;
@@ -739,6 +742,7 @@ async function loadSessions() {
       if (old.status === "working" && m.status === "idle") refresh.push(m.id);
       m.msgs = old.msgs;
       m.snippet = old.snippet !== "Toca para ver la conversación" ? old.snippet : m.snippet;
+      if (!m.model && old.model) m.model = old.model;
       // si el servidor aún no tiene título, conservar el título local (p. ej. primer mensaje)
       if (!m.title && old.title) m.title = old.title;
     } else {
@@ -935,6 +939,13 @@ function handleServerEvent(evt) {
       finalizeSession(sid);
       syncSessionAfterRun(sid);
       break;
+    case "session.model.selected": {
+      const s = S.sessions.find(x => x.id === sid);
+      if (s && p.model && p.model.id) {
+        s.model = { id: p.model.id, providerID: p.model.providerID || "", variant: p.model.variant || "" };
+      }
+      break;
+    }
     case "session.error":
       toast("⚠️ El agente reportó un error en tu PC");
       finalizeSession(sid);
@@ -1134,8 +1145,140 @@ function openSession(id) {
 }
 function newSession() {
   const id = (S.backend === "real" ? "local-" : "n") + Date.now();
-  S.sessions.unshift({ id, title: "Nueva conversación", status: "idle", ts: Date.now(), snippet: "Esperando tu primera petición", msgs: [], isNew: true });
+  const dm = S.prefs.defaultModel && S.prefs.defaultModel.id ? { id: S.prefs.defaultModel.id, providerID: S.prefs.defaultModel.providerID, variant: S.prefs.defaultModel.variant || "" } : null;
+  S.sessions.unshift({ id, title: "Nueva conversación", status: "idle", ts: Date.now(), snippet: "Esperando tu primera petición", msgs: [], isNew: true, model: dm });
   openSession(id);
+}
+
+/* ---------------- modelos (selector por sesión) ---------------- */
+const VARIANT_LABEL = { minimal: "Mínimo", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto", max: "Máximo", none: "Sin razonamiento" };
+const isFreeModel = m => Array.isArray(m && m.cost)
+  ? m.cost.every(c => !c || ((!c.input || c.input === 0) && (!c.output || c.output === 0)))
+  : !(m && m.cost);
+async function ensureModels(force) {
+  if (S.backend !== "real" || !S.client) return false;
+  if (S.models && !force && Date.now() - S.modelsAt < 300000) return true;
+  const [models, providers] = await Promise.all([S.client.listModels(), S.client.listProviders()]);
+  const enabled = new Set((providers || []).filter(p => p && p.activation === "enabled").map(p => p.id));
+  S.providers = providers || [];
+  // Solo proveedores activados en tu PC: OpenCode API (gratis) y OpenCode Go.
+  S.models = (models || []).filter(m => m && m.enabled !== false && enabled.has(m.providerID));
+  S.modelsAt = Date.now();
+  return true;
+}
+function modelName(ref) {
+  if (!ref || !ref.id) return "Predeterminado del servidor";
+  const def = (S.models || []).find(x => x.id === ref.id && x.providerID === ref.providerID);
+  return (def && def.name) || ref.id;
+}
+function modelSummary(ref) {
+  if (!ref || !ref.id) return "Predeterminado del servidor";
+  const v = ref.variant && ref.variant !== "default" ? " · " + (VARIANT_LABEL[ref.variant] || ref.variant) : "";
+  return modelName(ref) + v;
+}
+async function openModelPicker(s) {
+  if (S.backend !== "real") { toast("El selector de modelos está disponible con tu servidor OpenCode real."); return; }
+  let ov = sheet(`<h3>🧠 Elegir modelo</h3><p class="muted small"><span class="spinner"></span> Cargando modelos de tu PC…</p>`);
+  try { await ensureModels(false); }
+  catch (e) {
+    ov = sheet(`<h3>🧠 Elegir modelo</h3>
+      <div class="banner bad" style="margin:0 0 12px">No se pudo cargar la lista de modelos. Revisa la conexión con tu PC.</div>
+      <button class="btn" id="mdl-retry">Reintentar</button>
+      <button class="btn ghost" style="margin-top:8px" data-close-sheet>Cerrar</button>`);
+    const rb = $("#mdl-retry", ov); if (rb) rb.onclick = () => { closeSheet(); openModelPicker(s); };
+    return;
+  }
+  drawModelPicker(s);
+}
+function drawModelPicker(s) {
+  const cur = s.model || null;
+  const groups = [];
+  const defs = [{ id: "opencode", title: "🆓 Gratis · OpenCode" }, { id: "opencode-go", title: "🚀 OpenCode Go" }];
+  for (const d of defs) {
+    const list = (S.models || []).filter(m => m.providerID === d.id);
+    if (list.length) groups.push({ title: d.title, list });
+  }
+  const extra = (S.models || []).filter(m => !defs.some(d => d.id === m.providerID));
+  if (extra.length) {
+    const byProv = {};
+    for (const m of extra) (byProv[m.providerID] = byProv[m.providerID] || []).push(m);
+    for (const [pid, list] of Object.entries(byProv)) {
+      const p = (S.providers || []).find(x => x.id === pid);
+      groups.push({ title: "🔌 " + ((p && p.name) || pid), list });
+    }
+  }
+  const row = m => {
+    const on = cur && cur.id === m.id && cur.providerID === m.providerID;
+    const free = isFreeModel(m);
+    const variants = Array.isArray(m.variants) ? m.variants.map(v => v.id || v).filter(v => v && v !== "none") : [];
+    const ctx = m.limit && m.limit.context ? Math.round(m.limit.context / 1000) + "k ctx" : "";
+    return `<button class="listrow" data-mpick="${esc(m.providerID + "|" + m.id)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;color:inherit;font:inherit">
+      <span class="ico">${on ? "✅" : free ? "🆓" : "🧠"}</span>
+      <div class="txt"><b>${esc(m.name || m.id)}${on ? " · actual" : ""}</b>
+        <span class="tiny muted">${esc(m.id)}${ctx ? " · " + esc(ctx) : ""}${variants.length ? " · " + variants.length + " variantes" : ""}</span></div>
+    </button>`;
+  };
+  const ov = sheet(`<h3>🧠 Elegir modelo</h3>
+    <p class="tiny muted" style="margin-bottom:10px;line-height:1.5">Modelo para esta sesión: <b>${esc(s.title)}</b>. Se aplica desde tu próximo mensaje.</p>
+    ${groups.map(g => `<div class="grouphead" style="margin-top:6px">${esc(g.title)} <span class="tiny muted">(${g.list.length})</span></div>${g.list.map(row).join("")}`).join("")}
+    <div class="row" style="gap:8px;margin-top:14px">
+      <button class="btn ghost" id="mdl-refresh" style="flex:1">↻ Actualizar</button>
+      <button class="btn ghost" id="mdl-close" style="flex:1">Cerrar</button>
+    </div>`);
+  $("#mdl-close", ov).onclick = closeSheet;
+  const rf = $("#mdl-refresh", ov);
+  if (rf) rf.onclick = async () => { closeSheet(); try { await ensureModels(true); drawModelPicker(s); } catch (e) { toast("No se pudo actualizar la lista"); openModelPicker(s); } };
+  ov.querySelectorAll("[data-mpick]").forEach(b => b.onclick = () => {
+    const parts = b.dataset.mpick.split("|");
+    const m = (S.models || []).find(x => x.providerID === parts[0] && x.id === parts[1]);
+    if (!m) return;
+    const vars = Array.isArray(m.variants) ? m.variants.map(v => v.id || v).filter(Boolean) : [];
+    if (vars.length) openVariantPicker(s, m);
+    else applyModel(s, m, "");
+  });
+}
+function openVariantPicker(s, m) {
+  const cur = s.model;
+  const sameModel = cur && cur.id === m.id && cur.providerID === m.providerID;
+  const curVariant = sameModel && cur.variant && cur.variant !== "default" ? cur.variant : "";
+  const vars = (m.variants || []).map(v => v.id || v).filter(Boolean);
+  const vRow = (id, label, sub) => {
+    const on = curVariant === id;
+    return `<button class="listrow" data-vpick="${esc(id)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;color:inherit;font:inherit">
+      <span class="ico">${on ? "✅" : "·"}</span>
+      <div class="txt"><b>${esc(label)}</b><span class="tiny muted">${esc(sub)}</span></div>
+    </button>`;
+  };
+  const ov = sheet(`<h3>🧠 ${esc(m.name || m.id)}</h3>
+    <p class="tiny muted" style="margin-bottom:8px;line-height:1.5">Nivel de razonamiento para esta sesión.</p>
+    ${vRow("", "Automática", "El servidor elige el nivel por defecto")}
+    ${vars.map(v => vRow(v, VARIANT_LABEL[v] || v, v)).join("")}
+    <button class="btn ghost" style="margin-top:12px" id="var-back">← Otro modelo</button>`);
+  $("#var-back", ov).onclick = () => { closeSheet(); drawModelPicker(s); };
+  ov.querySelectorAll("[data-vpick]").forEach(b => b.onclick = () => applyModel(s, m, b.dataset.vpick));
+}
+async function applyModel(s, model, variant) {
+  const ref = { id: model.id, providerID: model.providerID };
+  if (variant) ref.variant = variant;
+  closeSheet();
+  const label = (model.name || model.id) + (variant ? " · " + (VARIANT_LABEL[variant] || variant) : "");
+  if (S.backend !== "real" || !S.client) { s.model = ref; toast("🧠 " + label); render(); return; }
+  if (s.isNew) {
+    s.model = ref;
+    S.prefs.defaultModel = ref; savePrefs(S.prefs);
+    toast("🧠 " + label);
+    render();
+    return;
+  }
+  try {
+    await S.client.setModel(s.id, ref);
+    s.model = ref;
+    S.prefs.defaultModel = ref; savePrefs(S.prefs);
+    toast("🧠 " + label);
+    if (S.screen === "chat" && S.activeId === s.id) render();
+  } catch (e) {
+    toast("⚠️ No se pudo cambiar el modelo. Revisa la conexión.");
+  }
 }
 
 /* ---------------- chat ---------------- */
@@ -1215,9 +1358,11 @@ function bindChat() {
   $("#chat-back").onclick = () => { S.chatRun++; S.screen = "home"; render(); };
   $("#chat-menu").onclick = () => {
     const ov = sheet(`<h3>${esc(s.title)}</h3>
-      <button class="btn" id="cm-interrupt">⏹ Interrumpir al agente</button>
+      <button class="btn" id="cm-model">🧠 Modelo: ${esc(modelSummary(s.model))}</button>
+      <button class="btn" style="margin-top:8px" id="cm-interrupt">⏹ Interrumpir al agente</button>
       <button class="btn" style="margin-top:8px" id="cm-info">ℹ️ Información de la sesión</button>
       <button class="btn ghost" style="margin-top:8px" data-close-sheet>Cerrar</button>`);
+    $("#cm-model", ov).onclick = () => { closeSheet(); openModelPicker(s); };
     $("#cm-interrupt", ov).onclick = async () => {
       closeSheet(); S.chatRun++;
       if (S.backend === "real") {
@@ -1232,7 +1377,7 @@ function bindChat() {
     $("#cm-info", ov).onclick = () => {
       closeSheet();
       sheet(`<h3>ℹ️ Sobre esta ${term("sesión")}</h3>
-        <p class="small muted" style="line-height:1.7">Título: ${esc(s.title)}<br>Estado: ${(STATUS_META[s.status] || STATUS_META.idle).label}<br>Mensajes: ${s.msgs.length}<br>Todo el trabajo ocurre en tu PC; el teléfono solo conversa y aprueba.</p>
+        <p class="small muted" style="line-height:1.7">Título: ${esc(s.title)}<br>Estado: ${(STATUS_META[s.status] || STATUS_META.idle).label}<br>Modelo: ${esc(modelSummary(s.model))}<br>Mensajes: ${s.msgs.length}<br>Todo el trabajo ocurre en tu PC; el teléfono solo conversa y aprueba.</p>
         <button class="btn ghost" style="margin-top:14px" data-close-sheet>Cerrar</button>`);
     };
   };
@@ -1313,6 +1458,10 @@ async function sendFromComposer() {
       const newId = (created && (created.id || (created.session && created.session.id))) || null;
       if (!newId) throw new Error("El servidor no devolvió el id de la sesión");
       s.id = newId; S.activeId = newId; s.isNew = false;
+      // aplicar el modelo elegido antes del primer mensaje
+      if (s.model && s.model.id) {
+        try { await S.client.setModel(s.id, s.model); } catch (e) { /* seguir con el modelo por defecto */ }
+      }
     }
     await S.client.sendPrompt(s.id, text);
     cache.saveMessages(s.id, s.msgs);
@@ -1790,7 +1939,7 @@ async function boot() {
 
 // Gancho mínimo de depuración/pruebas (sin credenciales ni datos sensibles).
 window.__ocp = {
-  version: "1.2.0",
+  version: "1.3.0",
   screen: () => S.screen,
   backend: () => S.backend,
   conn: () => S.conn,

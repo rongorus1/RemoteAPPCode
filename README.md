@@ -27,6 +27,8 @@ Hecho con **Capacitor 9** + **Kotlin/OkHttp**. Build personal, fuera de Play Sto
 - Lista las sesiones reales de OpenCode con su estado (Trabajando / Esperando permiso / Inactiva).
 - Historial completo y **streaming en vivo** (SSE nativo con OkHttp).
 - Tarjetas de permiso con **Una vez / Siempre / Rechazar**.
+- **Selector de modelo por sesión** (menú ⋯ del chat): modelos gratuitos de OpenCode y de
+  OpenCode Go, con elección opcional del nivel de razonamiento.
 - Conexión remota por túnel (`opencode pair --remote`) o manual con token/contraseña.
 - Credencial guardada cifrada con **Android Keystore**; PIN/huella y `FLAG_SECURE`.
 - **Actualizaciones desde GitHub Releases** con comparación de versión y descarga del APK.
