@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- CSP estricta: todo el HTTP/SSE va por el puente nativo (OpenCodeBridge).
+     connect-src 'none' a propósito: el WebView nunca hace peticiones de red.
+     style-src 'unsafe-inline' solo para los atributos style heredados del prototipo.
+     Sin recursos externos, sin inline scripts, sin eval. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark light">
+<title>OpenCode Pocket</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="phone" data-theme="dark"></div>
+<script src="vendor/capacitor.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

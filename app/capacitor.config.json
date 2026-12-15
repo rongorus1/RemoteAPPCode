@@ -1,0 +1,11 @@
+{
+  "appId": "com.rongorus.opencodepocket",
+  "appName": "OpenCode Pocket",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

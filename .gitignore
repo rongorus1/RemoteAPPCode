@@ -1,0 +1,21 @@
+# Dependencias y artefactos generados
+node_modules/
+app/node_modules/
+
+# Android / Gradle
+app/android/.gradle/
+app/android/.kotlin/
+app/android/build/
+app/android/app/build/
+app/android/local.properties
+**/build/
+.gradle/
+
+# APKs: se distribuyen en GitHub Releases, no en el árbol
+*.apk
+
+# Artefactos de pruebas locales
+app/test-artifacts/
+*.log
+.DS_Store
+Thumbs.db

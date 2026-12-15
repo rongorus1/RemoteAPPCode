@@ -1,0 +1,20 @@
+{
+  "name": "opencode-pocket",
+  "version": "1.1.0",
+  "private": true,
+  "description": "OpenCode Pocket — control remoto Android del servidor OpenCode de tu PC (Capacitor 9)",
+  "scripts": {
+    "vendor": "node scripts/copy-vendor.mjs",
+    "serve": "node scripts/serve.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "sync": "npm run vendor && cap sync android",
+    "build:debug": "cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/core": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0"
+  }
+}

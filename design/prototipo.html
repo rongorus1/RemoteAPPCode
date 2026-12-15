@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OpenCode Pocket — Prototipo interactivo</title>
+<style>
+  :root{
+    --bg:#0B1220; --surface:#16233A; --surface2:#1D2E4A; --line:#2A3C5E;
+    --text:#E6EDF7; --muted:#93A4C3; --accent:#38E07B; --cyan:#35C2D6;
+    --amber:#F5B942; --red:#F26D6D; --blue:#5B9DF9;
+    --fs:15px; --radius:16px;
+  }
+  [data-theme="light"]{
+    --bg:#F2F5FA; --surface:#FFFFFF; --surface2:#E9EEF6; --line:#D4DCEA;
+    --text:#152238; --muted:#5A6B8A; --accent:#0E9F52; --cyan:#0E8FA3;
+    --amber:#B47B0A; --red:#C93B3B; --blue:#2F6FD0;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    background:#05080F; display:flex; align-items:center; justify-content:center;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  #phone{
+    width:100%; max-width:420px; height:100dvh; max-height:900px;
+    background:var(--bg); color:var(--text); font-size:var(--fs);
+    position:relative; overflow:hidden; display:flex; flex-direction:column;
+    transition:background .25s,color .25s;
+  }
+  @media (min-width:480px){
+    #phone{height:min(880px,calc(100vh - 40px)); border-radius:30px; border:1px solid #22304C; box-shadow:0 24px 80px rgba(0,0,0,.6);}
+  }
+  button{font:inherit; color:inherit; background:none; border:none; cursor:pointer;}
+  input,select{font:inherit; color:var(--text);}
+  .screen{flex:1; display:flex; flex-direction:column; min-height:0; animation:fadein .22s ease-out;}
+  @keyframes fadein{from{opacity:0; transform:translateY(6px);}to{opacity:1; transform:none;}}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+  @keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-7px);}75%{transform:translateX(7px);}}
+  @keyframes dots{0%,80%,100%{opacity:.25;}40%{opacity:1;}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important;}}
+
+  /* ---------- barras ---------- */
+  .topbar{
+    display:flex; align-items:center; gap:10px; padding:14px 16px 10px;
+    padding-top:calc(14px + env(safe-area-inset-top));
+  }
+  .topbar h1{font-size:1.15em; font-weight:700; flex:1;}
+  .connpill{
+    display:flex; align-items:center; gap:7px; padding:7px 12px; border-radius:999px;
+    background:var(--surface); border:1px solid var(--line); font-size:.8em; color:var(--muted);
+    min-height:36px;
+  }
+  .connpill .dot{width:9px; height:9px; border-radius:50%; background:var(--accent);}
+  .connpill.reconnecting .dot{background:var(--amber); animation:pulse 1s infinite;}
+  .connpill.offline .dot{background:var(--red);}
+  .banner{
+    margin:0 16px 8px; padding:10px 14px; border-radius:12px; font-size:.85em;
+    display:flex; align-items:center; gap:10px; animation:fadein .2s;
+  }
+  .banner.warn{background:rgba(245,185,66,.14); border:1px solid rgba(245,185,66,.4); color:var(--amber);}
+  .banner.bad{background:rgba(242,109,109,.12); border:1px solid rgba(242,109,109,.4); color:var(--red);}
+  .banner.good{background:rgba(56,224,123,.12); border:1px solid rgba(56,224,123,.4); color:var(--accent);}
+  .spinner{width:15px; height:15px; border:2px solid currentColor; border-top-color:transparent; border-radius:50%; animation:spin .8s linear infinite; flex:none;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ---------- navegación inferior ---------- */
+  .bottomnav{
+    display:flex; border-top:1px solid var(--line); background:var(--surface);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .bottomnav button{
+    flex:1; padding:10px 4px 12px; display:flex; flex-direction:column; align-items:center; gap:3px;
+    color:var(--muted); font-size:.72em; min-height:56px;
+  }
+  .bottomnav button .ico{font-size:1.5em; line-height:1;}
+  .bottomnav button.active{color:var(--accent);}
+
+  /* ---------- contenido común ---------- */
+  .content{flex:1; overflow-y:auto; padding:4px 16px 20px; min-height:0;}
+  .card{
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px; margin-bottom:12px;
+  }
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:8px; width:100%;
+    min-height:52px; border-radius:14px; font-weight:600; padding:10px 16px;
+    background:var(--surface2); border:1px solid var(--line); transition:transform .1s;
+  }
+  .btn:active{transform:scale(.98);}
+  .btn.primary{background:var(--accent); color:#04140A; border-color:transparent;}
+  [data-theme="light"] .btn.primary{color:#fff;}
+  .btn.danger{color:var(--red); border-color:rgba(242,109,109,.5);}
+  .btn.ghost{background:transparent; border-color:transparent; color:var(--muted); min-height:44px;}
+  .btn.blue{background:var(--blue); color:#fff; border-color:transparent;}
+  .muted{color:var(--muted);} .small{font-size:.82em;} .tiny{font-size:.72em;}
+  .row{display:flex; align-items:center; gap:10px;}
+  .spread{display:flex; align-items:center; justify-content:space-between; gap:10px;}
+  .chip{
+    display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px;
+    font-size:.72em; font-weight:600; border:1px solid var(--line); background:var(--surface2);
+  }
+  .chip.working{color:var(--cyan);} .chip.permission{color:var(--amber); border-color:rgba(245,185,66,.5);}
+  .chip.idle{color:var(--muted);}
+  .chip .dot{width:7px; height:7px; border-radius:50%; background:currentColor;}
+  .chip.working .dot,.chip.permission .dot{animation:pulse 1.2s infinite;}
+  .term{border-bottom:1px dotted var(--muted); cursor:pointer;}
+  .section-title{font-size:.78em; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:18px 2px 8px;}
+  .backbtn{min-width:44px; min-height:44px; display:flex; align-items:center; justify-content:center; font-size:1.3em; border-radius:12px;}
+  .backbtn:active{background:var(--surface2);}
+  .empty{text-align:center; padding:44px 20px; color:var(--muted);}
+  .empty .big{font-size:2.6em; display:block; margin-bottom:12px;}
+  .divider{height:1px; background:var(--line); margin:12px 0;}
+
+  /* ---------- interruptores ---------- */
+  .switch{position:relative; width:50px; height:30px; flex:none;}
+  .switch input{opacity:0; width:100%; height:100%; position:absolute; cursor:pointer; z-index:2; margin:0;}
+  .switch .track{position:absolute; inset:0; border-radius:999px; background:var(--surface2); border:1px solid var(--line); transition:.2s;}
+  .switch .knob{position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:var(--muted); transition:.2s;}
+  .switch input:checked ~ .track{background:rgba(56,224,123,.25); border-color:var(--accent);}
+  .switch input:checked ~ .knob{left:23px; background:var(--accent);}
+  .setting{display:flex; align-items:center; gap:12px; padding:14px 0; border-bottom:1px solid var(--line);}
+  .setting:last-child{border-bottom:none;}
+  .setting .txt{flex:1;} .setting .txt b{display:block; font-size:.95em; margin-bottom:2px;}
+
+  /* ---------- bloqueo ---------- */
+  .lockwrap{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; gap:8px;}
+  .locklogo{font-size:3em; margin-bottom:6px;}
+  .pindots{display:flex; gap:14px; margin:20px 0;}
+  .pindots span{width:14px; height:14px; border-radius:50%; border:2px solid var(--muted);}
+  .pindots span.on{background:var(--accent); border-color:var(--accent);}
+  .pinpad{display:grid; grid-template-columns:repeat(3,76px); gap:14px; margin-top:10px;}
+  .pinpad button{
+    height:64px; border-radius:50%; background:var(--surface); border:1px solid var(--line);
+    font-size:1.35em; font-weight:600;
+  }
+  .pinpad button:active{background:var(--surface2);}
+  .pinpad button.fn{font-size:.85em; background:transparent; border-color:transparent; color:var(--muted);}
+  .shake{animation:shake .3s;}
+
+  /* ---------- onboarding ---------- */
+  .steps{display:flex; gap:6px; padding:0 16px 8px;}
+  .steps span{flex:1; height:4px; border-radius:2px; background:var(--surface2);}
+  .steps span.on{background:var(--accent);}
+  .modecard{border:2px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:12px; cursor:pointer; background:var(--surface);}
+  .modecard.sel{border-color:var(--accent); background:rgba(56,224,123,.07);}
+  .modecard b{display:block; font-size:1.05em; margin-bottom:6px;}
+  .field{
+    width:100%; padding:14px; border-radius:12px; border:1px solid var(--line);
+    background:var(--surface); color:var(--text); min-height:52px;
+  }
+  .field:focus{outline:2px solid var(--cyan);}
+  .tabs{display:flex; gap:8px; margin-bottom:12px;}
+  .tabs button{flex:1; padding:10px; border-radius:10px; background:var(--surface); border:1px solid var(--line); color:var(--muted); min-height:44px;}
+  .tabs button.sel{color:var(--text); border-color:var(--accent); background:rgba(56,224,123,.08);}
+  .qrbox{
+    border:2px dashed var(--line); border-radius:var(--radius); padding:30px; text-align:center;
+    color:var(--muted); margin-bottom:12px;
+  }
+  .qrbox .big{font-size:3em; display:block; margin-bottom:8px;}
+
+  /* ---------- inicio ---------- */
+  .sessioncard{cursor:pointer; position:relative;}
+  .sessioncard:active{background:var(--surface2);}
+  .sessioncard.urgent{border-color:rgba(245,185,66,.55);}
+  .sessioncard h3{font-size:1em; margin-bottom:5px;}
+  .didyouknow{background:rgba(53,194,214,.08); border-color:rgba(53,194,214,.35);}
+  .fab{
+    position:absolute; right:18px; bottom:calc(76px + env(safe-area-inset-bottom));
+    min-height:56px; padding:0 22px; border-radius:999px; background:var(--accent); color:#04140A;
+    font-weight:700; display:flex; align-items:center; gap:8px; box-shadow:0 8px 24px rgba(0,0,0,.35); z-index:5;
+  }
+  [data-theme="light"] .fab{color:#fff;}
+
+  /* ---------- chat ---------- */
+  .chathead{display:flex; align-items:center; gap:8px; padding:10px 12px; padding-top:calc(10px + env(safe-area-inset-top)); border-bottom:1px solid var(--line);}
+  .chathead .t{flex:1; min-width:0;} .chathead .t b{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.95em;}
+  .statusline{padding:7px 16px; font-size:.78em; color:var(--muted); background:var(--surface); border-bottom:1px solid var(--line); min-height:32px;}
+  .msglist{flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:10px; min-height:0;}
+  .msg{max-width:88%; padding:11px 14px; border-radius:16px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
+  .msg.user{align-self:flex-end; background:var(--blue); color:#fff; border-bottom-right-radius:4px;}
+  .msg.agent{align-self:flex-start; background:var(--surface); border:1px solid var(--line); border-bottom-left-radius:4px;}
+  .msg .cursor{display:inline-block; width:8px; height:1em; background:var(--accent); vertical-align:text-bottom; animation:pulse .8s infinite;}
+  .toolcard{align-self:flex-start; width:92%; background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden;}
+  .toolcard .head{display:flex; align-items:center; gap:8px; padding:10px 12px; font-size:.85em; cursor:pointer; min-height:44px;}
+  .toolcard .head .arr{margin-left:auto; color:var(--muted); transition:transform .2s;}
+  .toolcard.open .head .arr{transform:rotate(90deg);}
+  .toolcard .body{display:none; padding:0 12px 12px; font-size:.8em; color:var(--muted);}
+  .toolcard.open .body{display:block;}
+  .toolcard .body code{display:block; background:var(--surface2); padding:8px 10px; border-radius:8px; margin:6px 0; font-family:ui-monospace,Consolas,monospace; color:var(--text); word-break:break-all;}
+  .permcard{
+    align-self:stretch; border:2px solid var(--amber); border-radius:16px; padding:16px;
+    background:rgba(245,185,66,.07); animation:fadein .25s;
+  }
+  .permcard h4{display:flex; align-items:center; gap:8px; color:var(--amber); margin-bottom:8px;}
+  .permcard p{font-size:.88em; line-height:1.5; margin-bottom:6px;}
+  .permcard code{background:var(--surface2); padding:2px 7px; border-radius:6px; font-family:ui-monospace,Consolas,monospace; font-size:.9em;}
+  .permcard .actions{display:flex; flex-direction:column; gap:8px; margin-top:12px;}
+  .permcard .actions .btn{min-height:56px;}
+  .permcard.done{border-color:var(--line); background:var(--surface);}
+  .permcard.rejected{border-color:rgba(242,109,109,.5); background:rgba(242,109,109,.06);}
+  .composer{display:flex; gap:8px; padding:10px 12px; padding-bottom:calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--surface); align-items:flex-end;}
+  .composer textarea{
+    flex:1; resize:none; border:1px solid var(--line); border-radius:14px; background:var(--bg);
+    padding:12px 14px; min-height:48px; max-height:120px; color:var(--text); line-height:1.4;
+  }
+  .composer textarea:focus{outline:2px solid var(--cyan);}
+  .sendbtn{width:48px; height:48px; border-radius:50%; background:var(--accent); color:#04140A; font-size:1.2em; flex:none; display:flex; align-items:center; justify-content:center;}
+  [data-theme="light"] .sendbtn{color:#fff;}
+  .sendbtn:disabled{background:var(--surface2); color:var(--muted); cursor:not-allowed;}
+  .suggest{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;}
+  .suggest button{padding:9px 14px; border-radius:999px; background:var(--surface); border:1px solid var(--line); font-size:.82em; min-height:40px;}
+  .thinking{display:inline-flex; gap:4px; align-items:center;}
+  .thinking i{width:6px; height:6px; border-radius:50%; background:var(--muted); animation:dots 1.2s infinite;}
+  .thinking i:nth-child(2){animation-delay:.2s;} .thinking i:nth-child(3){animation-delay:.4s;}
+  .cachedlabel{font-size:.68em; color:var(--muted); margin-top:4px;}
+
+  /* ---------- hojas / diálogos / tour / toast ---------- */
+  .overlay{position:absolute; inset:0; background:rgba(0,0,0,.55); z-index:40; display:flex; align-items:flex-end; animation:fadein .15s;}
+  .sheet{
+    width:100%; background:var(--surface); border-radius:22px 22px 0 0; padding:20px 18px;
+    padding-bottom:calc(20px + env(safe-area-inset-bottom)); max-height:82%; overflow-y:auto;
+    animation:slideup .22s ease-out;
+  }
+  @keyframes slideup{from{transform:translateY(40px); opacity:.4;}to{transform:none; opacity:1;}}
+  .sheet h3{margin-bottom:10px; font-size:1.05em;}
+  .sheet .grab{width:40px; height:4px; border-radius:2px; background:var(--line); margin:0 auto 14px;}
+  .tourbox{
+    position:absolute; z-index:60; background:var(--surface); border:1px solid var(--accent);
+    border-radius:14px; padding:14px 16px; width:min(320px,calc(100% - 32px)); box-shadow:0 12px 40px rgba(0,0,0,.5);
+  }
+  .tourbox b{display:block; margin-bottom:5px; color:var(--accent);}
+  .tourbox p{font-size:.85em; line-height:1.45; color:var(--text); margin-bottom:12px;}
+  .tourspot{position:absolute; z-index:55; border-radius:14px; box-shadow:0 0 0 9999px rgba(0,0,0,.62); border:2px solid var(--accent); pointer-events:none; transition:all .25s;}
+  .toasts{position:absolute; left:0; right:0; bottom:calc(84px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; align-items:center; gap:8px; z-index:80; pointer-events:none;}
+  .toast{
+    background:var(--surface2); border:1px solid var(--line); color:var(--text); padding:10px 18px;
+    border-radius:999px; font-size:.82em; box-shadow:0 6px 20px rgba(0,0,0,.35); animation:fadein .2s; max-width:88%; text-align:center;
+  }
+  .demo-ribbon{
+    text-align:center; font-size:.68em; color:var(--muted); padding:5px 10px;
+    background:var(--surface); border-bottom:1px solid var(--line);
+    padding-top:calc(5px + env(safe-area-inset-top));
+  }
+  .listrow{display:flex; align-items:center; gap:12px; padding:14px 4px; border-bottom:1px solid var(--line); cursor:pointer; min-height:56px;}
+  .listrow:active{background:var(--surface2);}
+  .listrow .ico{font-size:1.3em; width:34px; text-align:center; flex:none;}
+  .listrow .txt{flex:1; min-width:0;} .listrow .txt b{display:block; font-size:.93em;}
+  .listrow .arr{color:var(--muted);}
+  .searchfield{margin-bottom:10px;}
+  .grouphead{font-size:.75em; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:14px 2px 4px;}
+  .previewbox{background:var(--surface2); border-radius:12px; padding:14px; margin-top:10px; line-height:1.5;}
+  input[type=range]{width:100%; accent-color:var(--accent); height:36px;}
+  .archivebtn{flex:none; width:44px; height:44px; border-radius:10px; color:var(--muted); font-size:1.1em;}
+  .archivebtn:active{background:var(--surface2);}
+</style>
+</head>
+<body>
+<div id="phone" data-theme="dark"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   OpenCode Pocket — prototipo interactivo (datos FALSOS, sin red)
+   PIN de demostración: 1234
+   ============================================================ */
+
+const $ = (sel, root) => (root || document).querySelector(sel);
+const phone = $("#phone");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const vibrate = p => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(p); } catch(e){} };
+const LS = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, v); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+
+/* ---------------- estado ---------------- */
+const S = {
+  screen: "lock", sub: null,
+  onboarded: LS.get("ocp_onboarded", "0") === "1",
+  theme: LS.get("ocp_theme", "dark"),
+  fontScale: parseFloat(LS.get("ocp_font", "1")),
+  pinEnabled: LS.get("ocp_pin", "1") === "1",
+  autoLock: LS.get("ocp_autolock", "1 min"),
+  flagSecure: LS.get("ocp_flagsecure", "1") === "1",
+  notif: { perm: true, done: true, conn: false },
+  conn: "connected", mode: LS.get("ocp_mode", "remote"),
+  url: "https://mi-tunel.opentunnel.xyz",
+  pin: LS.get("ocp_pincode", "1234"),
+  tourStep: -1, tourDone: LS.get("ocp_tour", "0") === "1",
+  activeId: null, chatRun: 0,
+  ob: { step: 1, mode: "remote", tab: "url", url: "", key: "" },
+  lock: { entry: "", fails: 0, until: 0 },
+  always: [ { id: "a1", label: "Leer archivos del proyecto", when: "hace 2 días" } ],
+  sessions: [
+    { id: "s1", title: "Arreglar el error del login", status: "permission", group: "Hoy", age: "hace 2 min",
+      snippet: "El agente necesita tu aprobación para ejecutar un comando",
+      msgs: [
+        { kind: "user", text: "El login falla con el botón nuevo. Arréglalo, por favor." },
+        { kind: "tool", icon: "📖", label: "Leyó 3 archivos", detail: "src/login.js · src/auth.js · tests/login.test.js", note: "Esto ocurrió en tu PC" },
+        { kind: "text", text: "Encontré el problema: el botón nuevo llama a una función que cambió de nombre. Ya preparé la corrección y quiero comprobar que no rompe nada." },
+        { kind: "permission", id: "p1", state: "pending", action: "execute", cmd: "npm test",
+          why: "Sirve para comprobar que los cambios no rompen nada. Ejecuta las pruebas de tu proyecto." }
+      ] },
+    { id: "s2", title: "Revisar el proyecto RongoBoost", status: "working", group: "Hoy", age: "hace 5 min",
+      snippet: "El agente está leyendo los archivos de la carpeta src…",
+      msgs: [
+        { kind: "user", text: "Revisa el proyecto RongoBoost y dime si hay algo mejorable." },
+        { kind: "tool", icon: "🔍", label: "Buscó en el proyecto", detail: "Buscó «TODO» y «FIXME» en 134 archivos", note: "Esto ocurrió en tu PC" },
+        { kind: "status", text: "El agente está leyendo los archivos de la carpeta src…" }
+      ] },
+    { id: "s3", title: "Ideas para el juego de Roblox", status: "idle", group: "Ayer", age: "ayer",
+      snippet: "Terminó: te dejó 3 ideas con pros y contras",
+      msgs: [
+        { kind: "user", text: "Dame 3 ideas para el juego idle de Roblox." },
+        { kind: "text", text: "Aquí tienes 3 ideas con pros y contras:\n\n1. Mascotas coleccionables — fácil de entender, monetiza bien.\n2. Mundo compartido con amigos — más social, más trabajo.\n3. Eventos por temporadas — retención alta, requiere planificación." }
+      ] },
+    { id: "s4", title: "Limpiar temporales del PC", status: "idle", group: "Esta semana", age: "hace 3 días",
+      snippet: "Terminó: 2,6 GB liberados",
+      msgs: [
+        { kind: "user", text: "Limpia los temporales del PC, sin tocar nada de trabajo." },
+        { kind: "text", text: "Listo: liberé 2,6 GB de archivos temporales. No toqué nada de tus carpetas de trabajo." }
+      ] }
+  ]
+};
+
+const GLOSSARY = {
+  "sesión": "Una conversación o trabajo con el agente. Cada tarea tiene su propia sesión.",
+  "permiso": "El agente pide permiso antes de ejecutar comandos o editar archivos en tu PC. Tú decides: Una vez, Siempre o Rechazar.",
+  "herramienta": "Una acción que el agente hace por ti: leer archivos, ejecutar comandos, buscar en el proyecto.",
+  "streaming": "La respuesta llega palabra a palabra, mientras el agente la escribe. No hace falta esperar al final.",
+  "servidor": "El programa OpenCode que corre en tu PC. La app solo le habla; el trabajo ocurre en el PC."
+};
+const term = t => `<span class="term" data-term="${t}">${t}</span>`;
+
+const STATUS_META = {
+  working:    { cls: "working",    label: "Trabajando",        desc: "El agente está escribiendo o usando herramientas ahora mismo." },
+  permission: { cls: "permission", label: "Esperando permiso", desc: "El agente necesita tu aprobación para continuar." },
+  idle:       { cls: "idle",       label: "Inactiva",          desc: "Terminó o está esperando tu próximo mensaje." }
+};
+const statusChip = st => { const m = STATUS_META[st]; return `<span class="chip ${m.cls}"><span class="dot"></span>${m.label}</span>`; };
+
+/* ---------------- utilidades de UI ---------------- */
+function toast(msg){
+  let wrap = $(".toasts", phone);
+  if (!wrap){ wrap = document.createElement("div"); wrap.className = "toasts"; phone.appendChild(wrap); }
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(() => t.remove(), 320); }, 2600);
+}
+function sheet(html){
+  closeSheet();
+  const ov = document.createElement("div"); ov.className = "overlay"; ov.id = "overlay";
+  ov.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  ov.addEventListener("click", e => { if (e.target === ov) closeSheet(); });
+  phone.appendChild(ov);
+  return ov;
+}
+function closeSheet(){ const ov = $("#overlay"); if (ov) ov.remove(); }
+function confirmSheet(title, text, okLabel, onOk, danger){
+  const ov = sheet(`<h3>${esc(title)}</h3><p class="muted small" style="line-height:1.5;margin-bottom:16px">${text}</p>
+    <button class="btn ${danger ? "danger" : "primary"}" id="cf-ok">${esc(okLabel)}</button>
+    <button class="btn ghost" id="cf-no" style="margin-top:8px">Cancelar</button>`);
+  $("#cf-ok", ov).onclick = () => { closeSheet(); onOk(); };
+  $("#cf-no", ov).onclick = closeSheet;
+}
+function glossarySheet(t){
+  sheet(`<h3>📚 ${esc(t.charAt(0).toUpperCase() + t.slice(1))}</h3>
+    <p class="small" style="line-height:1.6">${esc(GLOSSARY[t] || "")}</p>
+    <button class="btn ghost" style="margin-top:14px" onclick="closeSheet()">Entendido</button>`);
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-term]");
+  if (t){ glossarySheet(t.dataset.term); }
+});
+
+/* ---------------- conexión ---------------- */
+function connPill(){
+  const map = {
+    connected:    { txt: S.mode === "remote" ? "Conectado · Remoto" : "Conectado · LAN", cls: "" },
+    reconnecting: { txt: "Reconectando…", cls: "reconnecting" },
+    offline:      { txt: "Sin conexión", cls: "offline" }
+  };
+  const m = map[S.conn];
+  return `<button class="connpill ${m.cls}" id="connpill"><span class="dot"></span>${m.txt}</button>`;
+}
+function connBanner(){
+  if (S.conn === "reconnecting")
+    return `<div class="banner warn" id="reconnbanner"><span class="spinner"></span><span>Se perdió la conexión con tu PC. Reconectando… <b id="reconntry">intento 1 de 3</b>. Tus mensajes guardados siguen visibles.</span></div>`;
+  if (S.conn === "offline")
+    return `<div class="banner bad">📴 Sin conexión. Puedes leer tus mensajes guardados; reconectaremos solos en cuanto tu PC vuelva.</div>`;
+  return "";
+}
+let reconnTimer = null;
+function simulateDrop(){
+  closeSheet();
+  S.conn = "reconnecting"; render();
+  let n = 1;
+  const tick = () => {
+    const el = $("#reconntry"); if (el) el.textContent = `intento ${n} de 3`;
+    if (n >= 3){
+      S.conn = "connected"; render();
+      const b = document.createElement("div");
+      b.className = "banner good"; b.id = "restored"; b.textContent = "✅ Conexión restablecida";
+      const top = $(".topbar", phone); if (top) top.after(b);
+      setTimeout(() => { const x = $("#restored"); if (x){ x.style.opacity = "0"; x.style.transition = "opacity .5s"; setTimeout(() => x.remove(), 520); } }, 2000);
+      toast("Conexión restablecida");
+      return;
+    }
+    n++; reconnTimer = setTimeout(tick, 1400);
+  };
+  reconnTimer = setTimeout(tick, 1400);
+}
+function connectionSheet(){
+  const secure = S.mode === "remote";
+  const ov = sheet(`
+    <h3>🔗 Tu conexión</h3>
+    <div class="card" style="margin-bottom:12px">
+      <div class="spread"><span class="muted small">Modo</span><b class="small">${S.mode === "remote" ? "Túnel remoto" : "LAN (misma Wi-Fi)"}</b></div>
+      <div class="divider"></div>
+      <div class="spread"><span class="muted small">Dirección</span><b class="small">${esc(S.url.replace(/^(https?:\/\/)([^.]{6})[^.]*/, "$1$2…"))}</b></div>
+      <div class="divider"></div>
+      <div class="spread"><span class="muted small">Estado</span><b class="small">${S.conn === "connected" ? "🟢 Conectado" : S.conn === "reconnecting" ? "🟡 Reconectando" : "🔴 Sin conexión"}</b></div>
+    </div>
+    <div class="banner ${secure ? "good" : "warn"}" style="margin:0 0 14px">
+      ${secure ? "🔒 Cifrado de extremo a extremo: nadie en medio puede leer tus mensajes." : "⚠️ En LAN sin VPN la conexión no va cifrada. Recomendado: modo remoto."}
+    </div>
+    <button class="btn" id="cs-test">Probar conexión</button>
+    <button class="btn" style="margin-top:8px" id="cs-drop">Simular caída (demo)</button>
+    <button class="btn" style="margin-top:8px" id="cs-offline">${S.conn === "offline" ? "Volver a conectar (demo)" : "Simular sin conexión (demo)"}</button>
+    <button class="btn danger" style="margin-top:8px" id="cs-forget">Olvidar conexión</button>`);
+  $("#cs-test", ov).onclick = () => { closeSheet(); toast(S.conn === "connected" ? "✅ Tu PC responde correctamente" : "⚠️ Ahora mismo no hay conexión"); };
+  $("#cs-drop", ov).onclick = simulateDrop;
+  $("#cs-offline", ov).onclick = () => {
+    closeSheet();
+    S.conn = S.conn === "offline" ? "connected" : "offline";
+    render();
+    toast(S.conn === "offline" ? "Modo sin conexión (demo)" : "Conexión restablecida");
+  };
+  $("#cs-forget", ov).onclick = () => confirmSheet(
+    "¿Olvidar esta conexión?",
+    "Se borrará la llave guardada en este teléfono y volverás a la pantalla de configuración. Tus conversaciones en el PC no se tocan.",
+    "Olvidar conexión", forgetConnection, true);
+}
+function forgetConnection(){
+  S.onboarded = false; LS.set("ocp_onboarded", "0");
+  S.ob = { step: 1, mode: "remote", tab: "url", url: "", key: "" };
+  S.screen = "onboarding"; S.sub = null; render();
+}
+
+/* ---------------- render principal ---------------- */
+function render(){
+  phone.dataset.theme = S.theme === "light" ? "light" : "dark";
+  phone.style.setProperty("--fs", (15 * S.fontScale) + "px");
+  let html = "";
+  if (!S.onboarded || S.screen === "onboarding") html = viewOnboarding();
+  else if (S.screen === "lock") html = viewLock();
+  else if (S.screen === "home") html = viewHome();
+  else if (S.screen === "sessions") html = viewSessions();
+  else if (S.screen === "settings") html = viewSettings();
+  else if (S.screen === "chat") html = viewChat();
+  else html = viewHome();
+  phone.innerHTML = html;
+  bindCommon();
+  if (S.screen === "chat" && S.onboarded) bindChat();
+  if (S.screen === "home" && S.onboarded && S.tourStep >= 0) drawTour();
+}
+function bindCommon(){
+  const pill = $("#connpill"); if (pill) pill.onclick = connectionSheet;
+  document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => { S.screen = b.dataset.nav; S.sub = null; render(); });
+  document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { S.sub = null; S.screen = b.dataset.back; render(); });
+}
+function bottomNav(active){
+  const items = [ ["home", "🏠", "Inicio"], ["sessions", "💬", "Sesiones"], ["settings", "⚙️", "Ajustes"] ];
+  return `<nav class="bottomnav">${items.map(([id, ico, label]) =>
+    `<button data-nav="${id}" class="${active === id ? "active" : ""}"><span class="ico">${ico}</span>${label}</button>`).join("")}</nav>`;
+}
+function topbar(title){
+  return `<div class="topbar"><h1>${title}</h1>${connPill()}</div>${connBanner()}`;
+}
+
+/* ---------------- bloqueo ---------------- */
+function viewLock(){
+  const L = S.lock;
+  const lockedOut = L.until > Date.now();
+  const secs = Math.ceil((L.until - Date.now()) / 1000);
+  return `<div class="screen">
+    <div class="demo-ribbon">Prototipo interactivo · datos falsos · PIN demo: 1234</div>
+    <div class="lockwrap">
+      <div class="locklogo">🤖</div>
+      <b style="font-size:1.2em">OpenCode Pocket</b>
+      <p class="muted small" style="text-align:center;max-width:280px;line-height:1.5">Tu teléfono protege esta app. Nadie más puede ver tus conversaciones.</p>
+      <div class="pindots" id="pindots">${[0,1,2,3].map(i => `<span class="${i < L.entry.length ? "on" : ""}"></span>`).join("")}</div>
+      ${lockedOut
+        ? `<p class="small" style="color:var(--amber)">Demasiados intentos. Espera <b id="locksecs">${secs}</b> s.</p>`
+        : `<p class="muted tiny">Escribe tu PIN o usa tu huella</p>`}
+      <div class="pinpad" id="pinpad">
+        ${[1,2,3,4,5,6,7,8,9].map(n => `<button data-digit="${n}">${n}</button>`).join("")}
+        <button class="fn" data-act="bio">👆 Huella</button>
+        <button data-digit="0">0</button>
+        <button class="fn" data-act="del">⌫ Borrar</button>
+      </div>
+      ${L.fails > 0 && !lockedOut ? `<p class="tiny" style="color:var(--red)">PIN incorrecto (${L.fails}/5)</p>` : ""}
+    </div>
+  </div>`;
+}
+function bindLock(){
+  const pad = $("#pinpad"); if (!pad) return;
+  pad.querySelectorAll("[data-digit]").forEach(b => b.onclick = () => pinDigit(b.dataset.digit));
+  const bio = pad.querySelector('[data-act="bio"]'); if (bio) bio.onclick = tryBio;
+  const del = pad.querySelector('[data-act="del"]'); if (del) del.onclick = () => { S.lock.entry = S.lock.entry.slice(0, -1); refreshPinDots(); };
+}
+function refreshPinDots(){
+  const d = $("#pindots"); if (!d) return;
+  [...d.children].forEach((sp, i) => sp.classList.toggle("on", i < S.lock.entry.length));
+}
+function pinDigit(n){
+  const L = S.lock;
+  if (L.until > Date.now()) return;
+  if (L.entry.length >= 4) return;
+  L.entry += n; refreshPinDots(); vibrate(12);
+  if (L.entry.length === 4){
+    setTimeout(() => {
+      if (L.entry === S.pin){ L.entry = ""; L.fails = 0; unlock(); }
+      else {
+        L.fails++; L.entry = "";
+        const w = $(".lockwrap"); if (w){ w.classList.add("shake"); setTimeout(() => w.classList.remove("shake"), 350); }
+        vibrate([40, 60, 40]);
+        if (L.fails >= 5){ L.until = Date.now() + 30000; L.fails = 0; render(); startLockCountdown(); }
+        else render();
+      }
+    }, 160);
+  }
+}
+function startLockCountdown(){
+  const iv = setInterval(() => {
+    const el = $("#locksecs");
+    if (!el){ clearInterval(iv); return; }
+    const left = Math.ceil((S.lock.until - Date.now()) / 1000);
+    if (left <= 0){ clearInterval(iv); render(); }
+    else el.textContent = left;
+  }, 500);
+}
+function tryBio(){
+  if (S.lock.until > Date.now()) return;
+  toast("Leyendo huella…");
+  setTimeout(() => { S.lock.entry = ""; S.lock.fails = 0; unlock(); }, 800);
+}
+function unlock(){
+  S.screen = "home"; render();
+  if (!S.tourDone) setTimeout(startTour, 450);
+}
+
+/* ---------------- onboarding ---------------- */
+function viewOnboarding(){
+  const ob = S.ob;
+  const steps = `<div class="steps">${[1,2,3,4].map(i => `<span class="${i <= ob.step ? "on" : ""}"></span>`).join("")}</div>`;
+  let body = "";
+  if (ob.step === 1){
+    body = `<div class="content">
+      <h2 style="margin:10px 0 6px">¿Dónde está tu PC?</h2>
+      <p class="muted small" style="margin-bottom:16px;line-height:1.5">Elige cómo se hablarán tu teléfono y tu PC. Podrás cambiarlo luego en Ajustes.</p>
+      <div class="modecard ${ob.mode === "lan" ? "sel" : ""}" data-mode="lan">
+        <b>📶 LAN — misma Wi-Fi</b>
+        <span class="muted small">Tu teléfono y tu PC están conectados al mismo Wi-Fi. Es la opción más rápida. Ojo: sin VPN no va cifrada.</span>
+      </div>
+      <div class="modecard ${ob.mode === "remote" ? "sel" : ""}" data-mode="remote">
+        <b>🌍 Túnel remoto — desde cualquier lugar</b>
+        <span class="muted small">Usas una dirección pública cifrada (https) que apunta a tu PC. Recomendado: funciona fuera de casa y va cifrado de extremo a extremo.</span>
+      </div>
+      <button class="btn ghost" id="ob-what">¿Qué es esto?</button>
+      <button class="btn primary" id="ob-next" style="margin-top:6px">Continuar</button>
+    </div>`;
+  } else if (ob.step === 2){
+    body = `<div class="content">
+      <h2 style="margin:10px 0 6px">Dirección del servidor</h2>
+      <p class="muted small" style="margin-bottom:14px;line-height:1.5">Es la dirección de OpenCode en tu PC. La ves con <b>opencode service status</b> o en el QR de emparejamiento.</p>
+      <div class="tabs">
+        <button class="${ob.tab === "url" ? "sel" : ""}" data-tab="url">⌨️ Pegar URL</button>
+        <button class="${ob.tab === "qr" ? "sel" : ""}" data-tab="qr">📷 Escanear QR</button>
+      </div>
+      ${ob.tab === "url"
+        ? `<input class="field" id="ob-url" placeholder="${ob.mode === "lan" ? "http://192.168.1.50:28894" : "https://mi-tunel.opentunnel.xyz"}" value="${esc(ob.url)}">
+           <button class="btn ghost" id="ob-example" style="margin-top:8px">Usar dirección de ejemplo</button>`
+        : `<div class="qrbox"><span class="big">📷</span>En la app real, aquí se abre la cámara.<br><span class="tiny">(En este prototipo el escaneo se simula)</span></div>
+           <button class="btn" id="ob-scan">Simular escaneo del QR de mi PC</button>`}
+      <button class="btn primary" id="ob-next" style="margin-top:14px">Continuar</button>
+      <button class="btn ghost" id="ob-prev">Atrás</button>
+    </div>`;
+  } else if (ob.step === 3){
+    body = `<div class="content">
+      <h2 style="margin:10px 0 6px">La llave, una sola vez</h2>
+      <p class="muted small" style="margin-bottom:14px;line-height:1.5">
+        ${ob.tab === "qr"
+          ? "El QR ya contenía tu llave: el servidor la canjeó por un token permanente. No tienes que escribir nada."
+          : "Escribe la contraseña de tu servidor OpenCode. Si no la tienes, usa el QR de <b>opencode pair</b> en tu PC."}
+      </p>
+      ${ob.tab === "qr"
+        ? `<div class="banner good" style="margin:0 0 14px">🔑 Llave obtenida del QR. Solo se usará para hablar con tu PC.</div>`
+        : `<input class="field" id="ob-key" type="password" placeholder="Contraseña del servidor" value="${esc(ob.key)}">`}
+      <div class="card" style="margin-top:14px">
+        <p class="small" style="line-height:1.6">🔐 <b>Se guarda cifrada dentro de tu teléfono</b> (Android Keystore). No se vuelve a pedir ni se envía a ningún otro sitio. Nunca más verás un enlace que caduca.</p>
+      </div>
+      <button class="btn primary" id="ob-connect" style="margin-top:14px">Conectar</button>
+      <button class="btn ghost" id="ob-prev">Atrás</button>
+    </div>`;
+  } else if (ob.step === 4){
+    body = `<div class="content" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
+      <div style="font-size:3.4em;margin-bottom:10px">✅</div>
+      <h2 style="margin-bottom:8px">¡Conectado!</h2>
+      <p class="muted small" style="line-height:1.6;max-width:300px;margin-bottom:20px">Tu teléfono recordará esta conexión para siempre. Se reconectará solo cuando lo necesites.</p>
+      <div class="card" style="text-align:left;width:100%">
+        <b class="small">🛡️ Último paso: protege la app</b>
+        <p class="muted tiny" style="margin:6px 0 12px;line-height:1.5">Configura un PIN o huella para que solo tú puedas abrir OpenCode Pocket, incluso si alguien toma tu teléfono desbloqueado.</p>
+        <button class="btn primary" id="ob-pin">Configurar PIN / huella</button>
+        <button class="btn ghost" id="ob-skipsec" style="margin-top:6px">Ahora no (puedes hacerlo en Ajustes › Seguridad)</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="screen">
+    <div class="demo-ribbon">Prototipo interactivo · datos falsos · sin conexión real</div>
+    <div class="topbar"><h1>OpenCode Pocket</h1></div>
+    ${steps}${body}
+  </div>`;
+}
+function bindOnboarding(){
+  const ob = S.ob;
+  document.querySelectorAll("[data-mode]").forEach(c => c.onclick = () => { ob.mode = c.dataset.mode; render(); });
+  document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { ob.tab = b.dataset.tab; render(); });
+  const next = $("#ob-next"); if (next) next.onclick = () => {
+    if (ob.step === 2){
+      const inp = $("#ob-url");
+      ob.url = inp ? inp.value.trim() : ob.url;
+      if (ob.tab === "url" && !ob.url){ toast("Escribe la dirección o usa la de ejemplo"); return; }
+      if (ob.tab === "url" && ob.mode === "remote" && !ob.url.startsWith("https://")){
+        toast("En modo remoto la dirección debe ser https:// (cifrada)"); return;
+      }
+    }
+    ob.step++; render();
+  };
+  const prev = $("#ob-prev"); if (prev) prev.onclick = () => { ob.step--; render(); };
+  const what = $("#ob-what"); if (what) what.onclick = () => sheet(`
+    <h3>¿Qué es esto?</h3>
+    <p class="small" style="line-height:1.6;margin-bottom:10px">OpenCode es un agente de programación que vive en tu PC. Esta app es su control remoto: conversas, ves lo que hace y apruebas permisos.</p>
+    <p class="small" style="line-height:1.6;margin-bottom:10px"><b>LAN:</b> teléfono y PC en el mismo Wi-Fi. Rápido, pero sin VPN el tráfico no va cifrado.</p>
+    <p class="small" style="line-height:1.6"><b>Túnel remoto:</b> una dirección https cifrada de extremo a extremo que llega a tu PC desde cualquier lugar. Es la opción recomendada.</p>
+    <button class="btn ghost" style="margin-top:14px" onclick="closeSheet()">Entendido</button>`);
+  const ex = $("#ob-example"); if (ex) ex.onclick = () => {
+    ob.url = ob.mode === "lan" ? "http://192.168.1.50:28894" : "https://mi-tunel.opentunnel.xyz";
+    render(); toast("Dirección de ejemplo cargada");
+  };
+  const scan = $("#ob-scan"); if (scan) scan.onclick = () => {
+    ob.url = "https://mi-tunel.opentunnel.xyz";
+    toast("QR leído: dirección y llave obtenidas"); ob.step = 3; render();
+  };
+  const conn = $("#ob-connect"); if (conn) conn.onclick = async () => {
+    const key = $("#ob-key"); ob.key = key ? key.value : "token-del-qr";
+    if (ob.tab === "url" && !ob.key){ toast("Escribe la contraseña del servidor"); return; }
+    conn.innerHTML = `<span class="spinner"></span> Comprobando la conexión…`; conn.disabled = true;
+    await sleep(1300);
+    S.onboarded = true; LS.set("ocp_onboarded", "1");
+    S.mode = ob.mode; if (ob.url) S.url = ob.url; LS.set("ocp_mode", S.mode);
+    ob.step = 4; render();
+  };
+  const pin = $("#ob-pin"); if (pin) pin.onclick = () => {
+    S.pinEnabled = true; LS.set("ocp_pin", "1");
+    toast("PIN configurado (demo: 1234)");
+    S.screen = "home"; render();
+    if (!S.tourDone) setTimeout(startTour, 400);
+  };
+  const skip = $("#ob-skipsec"); if (skip) skip.onclick = () => {
+    S.pinEnabled = false; LS.set("ocp_pin", "0");
+    S.screen = "home"; render();
+    if (!S.tourDone) setTimeout(startTour, 400);
+  };
+}
+
+/* ---------------- inicio ---------------- */
+function greeting(){
+  const h = new Date().getHours();
+  return h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
+}
+function viewHome(){
+  const act = S.sessions.filter(s => s.status !== "archived");
+  const waiting = act.filter(s => s.status === "permission").length;
+  const working = act.filter(s => s.status === "working").length;
+  const sorted = [...act].sort((a, b) => (a.status === "permission" ? 0 : a.status === "working" ? 1 : 2) - (b.status === "permission" ? 0 : b.status === "working" ? 1 : 2));
+  return `<div class="screen">
+    ${topbar("OpenCode Pocket")}
+    <div class="content">
+      <p class="muted small" style="margin:6px 2px 2px">${greeting()} 👋</p>
+      <p class="small" style="margin:0 2px 14px"><b>${act.length} ${term("sesión")}${act.length === 1 ? "" : "es"}</b> · ${waiting ? `<span style="color:var(--amber)">${waiting} esperando tu ${term("permiso")}</span>` : "ninguna esperando permiso"}${working ? ` · ${working} trabajando` : ""}</p>
+      ${LS.get("ocp_dyk", "0") === "0" ? `<div class="card didyouknow spread">
+        <p class="small" style="line-height:1.5;flex:1">💡 <b>¿Sabías que…?</b> El agente trabaja en tu PC, no en tu teléfono. Aquí solo conversas y apruebas.</p>
+        <button class="backbtn" id="dyk-close" aria-label="Descartar">✕</button>
+      </div>` : ""}
+      ${sorted.length === 0 ? `<div class="empty"><span class="big">🌱</span>Aún no hay conversaciones. El agente trabaja en tu PC; empieza pidiéndole algo.<br><br><button class="btn primary" data-newsession style="max-width:240px;margin:0 auto">＋ Nueva sesión</button></div>` : ""}
+      ${sorted.map(s => `<div class="card sessioncard ${s.status === "permission" ? "urgent" : ""}" data-session="${s.id}">
+        <div class="spread" style="margin-bottom:6px"><h3>${esc(s.title)}</h3>${statusChip(s.status)}</div>
+        <p class="muted small" style="line-height:1.45;margin-bottom:8px">${esc(s.snippet)}</p>
+        <span class="tiny muted">${esc(s.age)}</span>
+      </div>`).join("")}
+    </div>
+    <button class="fab" data-newsession>＋ Nueva sesión</button>
+    ${bottomNav("home")}
+  </div>`;
+}
+function bindHome(){
+  document.querySelectorAll("[data-session]").forEach(c => c.onclick = () => openSession(c.dataset.session));
+  document.querySelectorAll("[data-newsession]").forEach(b => b.onclick = newSession);
+  const dyk = $("#dyk-close"); if (dyk) dyk.onclick = e => { e.stopPropagation(); LS.set("ocp_dyk", "1"); render(); };
+}
+function openSession(id){
+  S.activeId = id; S.screen = "chat"; render();
+}
+function newSession(){
+  const id = "n" + Date.now();
+  S.sessions.unshift({ id, title: "Nueva conversación", status: "idle", group: "Hoy", age: "ahora", snippet: "Esperando tu primera petición", msgs: [], isNew: true });
+  openSession(id);
+}
+
+/* ---------------- chat ---------------- */
+function viewChat(){
+  const s = S.sessions.find(x => x.id === S.activeId);
+  if (!s){ S.screen = "home"; return viewHome(); }
+  const offline = S.conn !== "connected";
+  return `<div class="screen">
+    <div class="chathead">
+      <button class="backbtn" id="chat-back" aria-label="Volver">←</button>
+      <div class="t"><b>${esc(s.title)}</b><span class="tiny muted">${s.status === "permission" ? "Necesita tu aprobación" : s.status === "working" ? "El agente está trabajando" : "Esperando tu próximo mensaje"}</span></div>
+      ${statusChip(s.status)}
+      <button class="backbtn" id="chat-menu" aria-label="Menú">⋯</button>
+    </div>
+    <div class="statusline" id="statusline">${chatStatusText(s)}</div>
+    ${connBanner()}
+    <div class="msglist" id="msglist">${s.msgs.map(renderMsg).join("")}${s.msgs.length === 0 ? emptyChat() : ""}</div>
+    <div class="composer">
+      <textarea id="composer" rows="1" placeholder="${offline ? "Sin conexión: no se puede enviar" : "Escribe tu petición…"}" ${offline ? "disabled" : ""}></textarea>
+      <button class="sendbtn" id="sendbtn" ${offline ? "disabled" : ""} aria-label="Enviar">➤</button>
+    </div>
+  </div>`;
+}
+function emptyChat(){
+  return `<div class="empty" style="padding:30px 10px"><span class="big">💬</span>Escribe tu primera petición.<br><span class="tiny">El agente trabajará en tu PC y te pedirá permiso antes de tocar nada.</span>
+    <div class="suggest" style="justify-content:center">
+      <button data-suggest="Revisa mi proyecto y dime qué mejorarías">Revisa mi proyecto</button>
+      <button data-suggest="Arregla el error del login">Arregla el error del login</button>
+      <button data-suggest="¿Qué hiciste ayer en el proyecto?">¿Qué hiciste ayer?</button>
+    </div></div>`;
+}
+function chatStatusText(s){
+  if (S.conn === "offline") return "📴 Estás viendo mensajes guardados en tu teléfono.";
+  if (s.status === "permission") return "🛡️ El agente necesita tu permiso para continuar.";
+  if (s.status === "working") return "⚙️ Qué pasa ahora: el agente está trabajando en tu PC.";
+  return "💬 Esperando tu próximo mensaje.";
+}
+function renderMsg(m){
+  if (m.kind === "user") return `<div class="msg user">${esc(m.text)}</div>`;
+  if (m.kind === "text") return `<div class="msg agent">${esc(m.text)}${S.conn === "offline" ? `<div class="cachedlabel">guardado en tu teléfono</div>` : ""}</div>`;
+  if (m.kind === "status") return `<div class="msg agent"><span class="thinking"><i></i><i></i><i></i></span> <span class="muted small">${esc(m.text)}</span></div>`;
+  if (m.kind === "tool") return `<div class="toolcard ${m.open ? "open" : ""}" data-tool="${m.tid || ""}">
+      <div class="head"><span>${m.icon}</span><span>${esc(m.label)}</span><span class="arr">▸</span></div>
+      <div class="body"><code>${esc(m.detail)}</code><span class="tiny">${esc(m.note || "Esto ocurrió en tu PC")}</span></div>
+    </div>`;
+  if (m.kind === "permission") return renderPermission(m);
+  return "";
+}
+function renderPermission(m){
+  if (m.state === "pending"){
+    const kindTxt = m.action === "execute" ? "Quiere ejecutar un comando en tu PC" : m.action === "write" ? "Quiere editar archivos en tu PC" : "Quiere leer archivos de tu PC";
+    return `<div class="permcard" data-perm="${m.id}">
+      <h4>🛡️ El agente pide ${term("permiso")}</h4>
+      <p>${kindTxt}: <code>${esc(m.cmd)}</code></p>
+      <p class="muted">${esc(m.why)}</p>
+      <div class="actions">
+        <button class="btn primary" data-decision="once">Una vez</button>
+        <button class="btn blue" data-decision="always">Siempre <span class="tiny" style="font-weight:400">(podrás deshacerlo en Ajustes)</span></button>
+        <button class="btn danger" data-decision="reject">Rechazar</button>
+      </div>
+    </div>`;
+  }
+  if (m.state === "once" || m.state === "always")
+    return `<div class="permcard done"><h4 style="color:var(--accent)">✅ Permiso concedido (${m.state === "once" ? "una vez" : "siempre"})</h4><p class="muted small"><code>${esc(m.cmd)}</code> — el agente continuó su trabajo.</p></div>`;
+  return `<div class="permcard rejected"><h4 style="color:var(--red)">🚫 Permiso rechazado</h4><p class="muted small">No se ejecutó nada. El agente buscará otra forma.</p></div>`;
+}
+function bindChat(){
+  const s = S.sessions.find(x => x.id === S.activeId); if (!s) return;
+  $("#chat-back").onclick = () => { S.chatRun++; S.screen = "home"; render(); };
+  $("#chat-menu").onclick = () => {
+    const ov = sheet(`<h3>${esc(s.title)}</h3>
+      <button class="btn" id="cm-interrupt">⏹ Interrumpir al agente</button>
+      <button class="btn" style="margin-top:8px" id="cm-info">ℹ️ Información de la sesión</button>
+      <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Cerrar</button>`);
+    $("#cm-interrupt", ov).onclick = () => {
+      closeSheet(); S.chatRun++;
+      s.status = "idle"; s.snippet = "Interrumpiste al agente";
+      s.msgs = s.msgs.filter(m => m.kind !== "status");
+      s.msgs.push({ kind: "text", text: "⏹ Interrumpiste al agente. Quedó todo como estaba hasta ese punto." });
+      render(); toast("Agente interrumpido");
+    };
+    $("#cm-info", ov).onclick = () => {
+      closeSheet();
+      sheet(`<h3>ℹ️ Sobre esta ${term("sesión")}</h3>
+        <p class="small muted" style="line-height:1.7">Título: ${esc(s.title)}<br>Estado: ${STATUS_META[s.status].label}<br>Mensajes: ${s.msgs.length}<br>Todo el trabajo ocurre en tu PC; el teléfono solo conversa y aprueba.</p>
+        <button class="btn ghost" style="margin-top:14px" onclick="closeSheet()">Cerrar</button>`);
+    };
+  };
+  const ta = $("#composer");
+  ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 120) + "px"; });
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendFromComposer(); } });
+  $("#sendbtn").onclick = sendFromComposer;
+  document.querySelectorAll("[data-suggest]").forEach(b => b.onclick = () => { ta.value = b.dataset.suggest; sendFromComposer(); });
+  bindMsgInteractions();
+  const list = $("#msglist"); list.scrollTop = list.scrollHeight;
+}
+function bindMsgInteractions(){
+  document.querySelectorAll(".toolcard .head").forEach(h => h.onclick = () => h.parentElement.classList.toggle("open"));
+  document.querySelectorAll(".permcard[data-perm]").forEach(card => {
+    const s = S.sessions.find(x => x.id === S.activeId); if (!s) return;
+    const m = s.msgs.find(x => x.kind === "permission" && x.id === card.dataset.perm);
+    if (!m || m.state !== "pending") return;
+    card.querySelectorAll("[data-decision]").forEach(b => b.onclick = () => decidePermission(m, b.dataset.decision));
+  });
+}
+function sendFromComposer(){
+  const ta = $("#composer"); if (!ta || ta.disabled) return;
+  const text = ta.value.trim(); if (!text) return;
+  const s = S.sessions.find(x => x.id === S.activeId); if (!s) return;
+  if (s.isNew){ s.isNew = false; s.title = text.length > 38 ? text.slice(0, 38) + "…" : text; }
+  s.msgs = s.msgs.filter(m => m.kind !== "status");
+  s.msgs.push({ kind: "user", text });
+  s.status = "working"; s.snippet = "El agente está pensando…"; s.age = "ahora";
+  ta.value = ""; render();
+  runAgentDemo(s);
+}
+async function runAgentDemo(s){
+  const run = ++S.chatRun;
+  const alive = () => S.chatRun === run && S.screen === "chat" && S.activeId === s.id;
+  const list = () => $("#msglist");
+  const scroll = () => { const l = list(); if (l) l.scrollTop = l.scrollHeight; };
+  const setStatus = txt => { const el = $("#statusline"); if (el) el.innerHTML = txt; };
+  const push = m => { s.msgs.push(m); const l = list(); if (l){ l.insertAdjacentHTML("beforeend", renderMsg(m)); bindMsgInteractions(); scroll(); } };
+
+  setStatus(`⚙️ Qué pasa ahora: el agente está pensando… <span class="thinking"><i></i><i></i><i></i></span>`);
+  await sleep(1000); if (!alive()) return;
+
+  push({ kind: "tool", icon: "🔍", label: "Buscó en el proyecto", detail: "Buscó palabras clave relacionadas con tu petición en 12 archivos", note: "Esto ocurrió en tu PC" });
+  setStatus("⚙️ Qué pasa ahora: el agente está leyendo archivos de tu proyecto.");
+  await sleep(700); if (!alive()) return;
+
+  const words = "Ya identifiqué lo que hay que hacer. Preparé los cambios y ahora quiero comprobar que todo sigue funcionando.".split(" ");
+  const bubble = document.createElement("div"); bubble.className = "msg agent";
+  const l = list(); if (!l) return;
+  l.appendChild(bubble); scroll();
+  let acc = "";
+  for (const w of words){
+    if (!alive()) return;
+    acc += (acc ? " " : "") + w;
+    bubble.innerHTML = esc(acc) + '<span class="cursor"></span>';
+    scroll();
+    await sleep(45);
+  }
+  bubble.innerHTML = esc(acc);
+  s.msgs.push({ kind: "text", text: acc });
+
+  const perm = { kind: "permission", id: "p" + Date.now(), state: "pending", action: "execute", cmd: "npm test",
+    why: "Sirve para comprobar que los cambios no rompen nada. Ejecuta las pruebas de tu proyecto." };
+  push(perm);
+  s.status = "permission"; s.snippet = "El agente necesita tu aprobación para ejecutar un comando";
+  setStatus("🛡️ El agente necesita tu permiso para continuar.");
+  const chip = $(".chathead .chip"); if (chip) chip.outerHTML = statusChip("permission");
+  vibrate([25, 50, 25]);
+  toast("🛡️ El agente pide permiso");
+}
+async function decidePermission(m, decision){
+  const s = S.sessions.find(x => x.id === S.activeId); if (!s) return;
+  m.state = decision;
+  vibrate(decision === "reject" ? [40] : 20);
+  if (decision === "always"){
+    S.always.push({ id: "a" + Date.now(), label: "Ejecutar «" + m.cmd + "»", when: "ahora" });
+    toast("Permiso guardado. Puedes quitarlo en Ajustes › Permisos «Siempre».");
+  }
+  const run = ++S.chatRun;
+  const alive = () => S.chatRun === run && S.screen === "chat" && S.activeId === s.id;
+  const list = () => $("#msglist");
+  const scroll = () => { const l = list(); if (l) l.scrollTop = l.scrollHeight; };
+  const setStatus = txt => { const el = $("#statusline"); if (el) el.innerHTML = txt; };
+  const push = msg => { s.msgs.push(msg); const l = list(); if (l){ l.insertAdjacentHTML("beforeend", renderMsg(msg)); bindMsgInteractions(); scroll(); } };
+
+  if (decision === "reject"){
+    s.status = "working"; render();
+    setStatus("⚙️ Qué pasa ahora: el agente busca otra forma.");
+    await sleep(900); if (!alive()) return;
+    const txt = "Entendido, no ejecutaré nada. Puedo revisar el código manualmente y proponerte una alternativa que no necesite ese comando.";
+    push({ kind: "text", text: txt });
+    s.status = "idle"; s.snippet = "Permiso rechazado: el agente propone una alternativa";
+    setStatus("💬 Esperando tu próximo mensaje.");
+    const chip = $(".chathead .chip"); if (chip) chip.outerHTML = statusChip("idle");
+    return;
+  }
+
+  s.status = "working"; render();
+  setStatus("⚙️ Qué pasa ahora: el agente está ejecutando el comando aprobado.");
+  await sleep(800); if (!alive()) return;
+  push({ kind: "tool", icon: "⌨️", label: "Ejecutó un comando", detail: "$ " + m.cmd + "\n\n12 pruebas pasaron · 0 fallaron (4,2 s)", note: "Esto ocurrió en tu PC, con tu permiso" });
+  await sleep(600); if (!alive()) return;
+
+  const fixed = "Listo: todas las pruebas pasan. El problema quedó corregido y no se tocó nada más. ¿Quieres que revise algo más?".split(" ");
+  const bubble = document.createElement("div"); bubble.className = "msg agent";
+  const l = list(); if (!l) return;
+  l.appendChild(bubble); scroll();
+  let acc = "";
+  for (const w of fixed){
+    if (!alive()) return;
+    acc += (acc ? " " : "") + w;
+    bubble.innerHTML = esc(acc) + '<span class="cursor"></span>';
+    scroll();
+    await sleep(45);
+  }
+  bubble.innerHTML = esc(acc);
+  s.msgs.push({ kind: "text", text: acc });
+  s.status = "idle"; s.snippet = "Terminó: " + acc.slice(0, 60) + "…";
+  setStatus("💬 Esperando tu próximo mensaje.");
+  const chip = $(".chathead .chip"); if (chip) chip.outerHTML = statusChip("idle");
+  toast("✅ Tarea terminada");
+}
+
+/* ---------------- sesiones ---------------- */
+let sessionQuery = "";
+function viewSessions(){
+  const q = sessionQuery.toLowerCase();
+  const all = S.sessions.filter(s => s.status !== "archived" && (!q || s.title.toLowerCase().includes(q)));
+  const groups = ["Hoy", "Ayer", "Esta semana", "Antes"];
+  let body = "";
+  if (all.length === 0){
+    body = q
+      ? `<div class="empty"><span class="big">🔍</span>Ninguna conversación coincide con tu búsqueda.<br><br><button class="btn" id="clear-q" style="max-width:220px;margin:0 auto">Limpiar búsqueda</button></div>`
+      : `<div class="empty"><span class="big">🌱</span>Aún no hay conversaciones.<br><br><button class="btn primary" data-newsession style="max-width:240px;margin:0 auto">＋ Nueva sesión</button></div>`;
+  } else {
+    for (const g of groups){
+      const items = all.filter(s => s.group === g);
+      if (!items.length) continue;
+      body += `<div class="grouphead">${g}</div>` + items.map(s => `
+        <div class="listrow" data-session="${s.id}">
+          <span class="ico">${s.status === "permission" ? "🛡️" : s.status === "working" ? "⚙️" : "💬"}</span>
+          <div class="txt"><b>${esc(s.title)}</b><span class="tiny muted">${esc(s.age)} · ${STATUS_META[s.status].label}</span></div>
+          <button class="archivebtn" data-archive="${s.id}" aria-label="Archivar" title="Archivar (no se borra)">🗄️</button>
+        </div>`).join("");
+    }
+  }
+  return `<div class="screen">
+    ${topbar("Sesiones")}
+    <div class="content">
+      <input class="field searchfield" id="sq" placeholder="Buscar en tus conversaciones…" value="${esc(sessionQuery)}">
+      ${body}
+    </div>
+    ${bottomNav("sessions")}
+  </div>`;
+}
+function bindSessions(){
+  const sq = $("#sq");
+  if (sq) sq.addEventListener("input", () => {
+    sessionQuery = sq.value;
+    const pos = sq.selectionStart;
+    render();
+    const n = $("#sq"); if (n){ n.focus(); n.setSelectionRange(pos, pos); }
+  });
+  const cq = $("#clear-q"); if (cq) cq.onclick = () => { sessionQuery = ""; render(); };
+  document.querySelectorAll("[data-session]").forEach(r => r.onclick = e => {
+    if (e.target.closest("[data-archive]")) return;
+    openSession(r.dataset.session);
+  });
+  document.querySelectorAll("[data-archive]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const s = S.sessions.find(x => x.id === b.dataset.archive); if (!s) return;
+    confirmSheet("¿Archivar esta conversación?", "No se borra nada: solo sale de tu lista. El historial sigue en tu PC.", "Archivar", () => {
+      s.status = "archived"; render(); toast("Conversación archivada");
+    });
+  });
+  document.querySelectorAll("[data-newsession]").forEach(b => b.onclick = newSession);
+}
+
+/* ---------------- ajustes ---------------- */
+function viewSettings(){
+  if (S.sub) return viewSettingsSub();
+  const rows = [
+    ["connection", "🔗", "Conexión", S.conn === "connected" ? "Conectado · " + (S.mode === "remote" ? "túnel remoto" : "LAN") : "Sin conexión"],
+    ["security", "🛡️", "Seguridad", S.pinEnabled ? "Bloqueo activado" : "Bloqueo desactivado"],
+    ["appearance", "🎨", "Apariencia", (S.theme === "light" ? "Tema claro" : "Tema oscuro") + " · letra " + Math.round(15 * S.fontScale) + " pt"],
+    ["notifications", "🔔", "Notificaciones", S.notif.perm ? "Pedidos de permiso activados" : "Silenciadas"],
+    ["always", "✅", "Permisos «Siempre»", S.always.length + " otorgados (reversibles)"],
+    ["help", "❓", "Ayuda", "Tour, glosario y acerca de"]
+  ];
+  return `<div class="screen">
+    ${topbar("Ajustes")}
+    <div class="content">
+      ${rows.map(([id, ico, t, d]) => `<div class="listrow" data-sub="${id}">
+        <span class="ico">${ico}</span><div class="txt"><b>${t}</b><span class="tiny muted">${esc(d)}</span></div><span class="arr">▸</span>
+      </div>`).join("")}
+      <p class="tiny muted" style="text-align:center;margin-top:22px;line-height:1.6">OpenCode Pocket · prototipo 0.1<br>El código se ejecuta en tu PC; este teléfono es el control remoto.</p>
+    </div>
+    ${bottomNav("settings")}
+  </div>`;
+}
+function subHead(title){
+  return `<div class="topbar"><button class="backbtn" data-back="settings" aria-label="Volver">←</button><h1>${title}</h1>${connPill()}</div>${connBanner()}`;
+}
+function viewSettingsSub(){
+  const sub = S.sub;
+  let body = "";
+  if (sub === "connection"){
+    const secure = S.mode === "remote";
+    body = `<div class="content">
+      <div class="card">
+        <div class="spread"><span class="muted small">Modo</span><b class="small">${S.mode === "remote" ? "Túnel remoto" : "LAN"}</b></div>
+        <div class="divider"></div>
+        <div class="spread"><span class="muted small">Dirección</span><b class="small">${esc(S.url.replace(/^(https?:\/\/)([^.]{6})[^.]*/, "$1$2…"))}</b></div>
+        <div class="divider"></div>
+        <div class="spread"><span class="muted small">Llave</span><b class="small">🔐 Guardada cifrada (Keystore)</b></div>
+      </div>
+      <div class="banner ${secure ? "good" : "warn"}" style="margin:0 0 14px">${secure ? "🔒 Cifrado de extremo a extremo: el relay del túnel nunca ve tus mensajes." : "⚠️ LAN sin VPN: la conexión no va cifrada. Recomendado: modo remoto."}</div>
+      <button class="btn" id="set-test">Probar conexión</button>
+      <button class="btn" style="margin-top:8px" id="set-mode">Cambiar a modo ${S.mode === "remote" ? "LAN" : "remoto"}</button>
+      <button class="btn danger" style="margin-top:8px" id="set-forget">Olvidar conexión</button>
+    </div>`;
+  } else if (sub === "security"){
+    const secure = S.mode === "remote";
+    body = `<div class="content">
+      <div class="card">
+        <div class="setting"><div class="txt"><b>Bloqueo con PIN / huella</b><span class="tiny muted">Solo tú puedes abrir la app, aunque alguien tome tu teléfono desbloqueado.</span></div>
+          <label class="switch"><input type="checkbox" id="sec-pin" ${S.pinEnabled ? "checked" : ""}><span class="track"></span><span class="knob"></span></label></div>
+        <div class="setting"><div class="txt"><b>Auto-bloqueo</b><span class="tiny muted">Cuánto tarda en pedir el PIN al salir de la app.</span></div>
+          <select class="field" id="sec-autolock" style="width:auto;min-height:44px;padding:8px 10px">
+            ${["inmediato", "1 min", "5 min"].map(o => `<option ${S.autoLock === o ? "selected" : ""}>${o}</option>`).join("")}
+          </select></div>
+        <div class="setting"><div class="txt"><b>Ocultar en capturas y apps recientes</b><span class="tiny muted">El contenido de la app no aparece en capturas ni en la miniatura de apps recientes (FLAG_SECURE).</span></div>
+          <label class="switch"><input type="checkbox" id="sec-flag" ${S.flagSecure ? "checked" : ""}><span class="track"></span><span class="knob"></span></label></div>
+      </div>
+      <div class="banner ${secure ? "good" : "warn"}" style="margin:0 0 14px">${secure ? "🔒 Tu conexión va cifrada de extremo a extremo." : "⚠️ Tu conexión LAN no va cifrada. Cambia a modo remoto en Conexión."}</div>
+      <button class="btn" id="sec-locknow">🔒 Simular bloqueo ahora (demo)</button>
+      <button class="btn danger" style="margin-top:8px" id="sec-signout">Cerrar sesión en todos los dispositivos</button>
+      <p class="tiny muted" style="margin-top:10px;line-height:1.6">Cambiar la contraseña del servidor expulsa a todos los dispositivos que la usen. Después, escanea un QR nuevo para volver a entrar. Tus conversaciones no se borran.</p>
+    </div>`;
+  } else if (sub === "appearance"){
+    body = `<div class="content">
+      <div class="card">
+        <b class="small">Tema</b>
+        <div class="tabs" style="margin-top:10px">
+          <button class="${S.theme !== "light" ? "sel" : ""}" data-theme-set="dark">🌙 Oscuro</button>
+          <button class="${S.theme === "light" ? "sel" : ""}" data-theme-set="light">☀️ Claro</button>
+        </div>
+        <p class="tiny muted">El oscuro cuida la batería y la vista de noche.</p>
+      </div>
+      <div class="card">
+        <b class="small">Tamaño de letra</b>
+        <input type="range" id="font-range" min="0.9" max="1.35" step="0.05" value="${S.fontScale}">
+        <div class="previewbox" id="font-preview">Así se leerán tus mensajes. El agente trabaja en tu PC y te avisa aquí.</div>
+      </div>
+    </div>`;
+  } else if (sub === "notifications"){
+    const items = [
+      ["perm", "Pedidos de permiso", "Lo más importante: te avisa cuando el agente necesita tu aprobación. Recomendado."],
+      ["done", "Tarea terminada", "Un aviso suave cuando el agente acaba lo que le pediste."],
+      ["conn", "Problemas de conexión", "Avisa si se pierde el contacto con tu PC."]
+    ];
+    body = `<div class="content"><div class="card">
+      ${items.map(([k, t, d]) => `<div class="setting"><div class="txt"><b>${t}</b><span class="tiny muted">${d}</span></div>
+        <label class="switch"><input type="checkbox" data-notif="${k}" ${S.notif[k] ? "checked" : ""}><span class="track"></span><span class="knob"></span></label></div>`).join("")}
+    </div></div>`;
+  } else if (sub === "always"){
+    body = `<div class="content">
+      <p class="small muted" style="margin:6px 2px 12px;line-height:1.5">Los permisos que aprobaste con «Siempre». Quita cualquiera con un toque; el agente volverá a pedirlo.</p>
+      ${S.always.length === 0
+        ? `<div class="empty"><span class="big">🛡️</span>No has dado permisos permanentes. Los que apruebes con «Siempre» aparecerán aquí y podrás quitarlos.</div>`
+        : `<div class="card">${S.always.map(a => `<div class="setting"><div class="txt"><b>${esc(a.label)}</b><span class="tiny muted">Otorgado ${esc(a.when)}</span></div><button class="btn danger" style="width:auto;min-height:44px;padding:8px 14px" data-revoke="${a.id}">Quitar</button></div>`).join("")}</div>`}
+    </div>`;
+  } else if (sub === "help"){
+    body = `<div class="content">
+      <div class="listrow" id="help-tour"><span class="ico">🧭</span><div class="txt"><b>Repetir el tour</b><span class="tiny muted">Vuelve a ver la guía paso a paso</span></div><span class="arr">▸</span></div>
+      <div class="listrow" id="help-gloss"><span class="ico">📚</span><div class="txt"><b>Glosario</b><span class="tiny muted">Los 5 términos, en lenguaje llano</span></div><span class="arr">▸</span></div>
+      <div class="listrow" id="help-about"><span class="ico">ℹ️</span><div class="txt"><b>Acerca de</b><span class="tiny muted">Qué es OpenCode Pocket</span></div><span class="arr">▸</span></div>
+    </div>`;
+  } else if (sub === "glossary"){
+    body = `<div class="content">
+      ${Object.entries(GLOSSARY).map(([t, d]) => `<div class="card"><b class="small">${t.charAt(0).toUpperCase() + t.slice(1)}</b><p class="small muted" style="margin-top:6px;line-height:1.6">${esc(d)}</p></div>`).join("")}
+    </div>`;
+  } else if (sub === "about"){
+    body = `<div class="content" style="text-align:center">
+      <div style="font-size:3em;margin:20px 0 8px">🤖</div>
+      <b>OpenCode Pocket</b>
+      <p class="tiny muted" style="margin:4px 0 18px">Prototipo 0.1 · datos falsos · sin red</p>
+      <div class="card" style="text-align:left">
+        <p class="small" style="line-height:1.7">El control remoto de OpenCode, el agente de programación que vive en tu PC. Conversa, mira lo que hace y aprueba permisos desde tu teléfono, con una conexión que se configura una sola vez.</p>
+        <div class="divider"></div>
+        <p class="tiny muted" style="line-height:1.7">🔐 Tu llave vive cifrada en este teléfono.<br>🌍 El túnel remoto cifra todo de extremo a extremo.<br>🛡️ Solo tú tienes acceso: PIN/huella + contraseña del servidor.</p>
+      </div>
+    </div>`;
+  }
+  const titles = { connection: "Conexión", security: "Seguridad", appearance: "Apariencia", notifications: "Notificaciones", always: "Permisos «Siempre»", help: "Ayuda", glossary: "Glosario", about: "Acerca de" };
+  return `<div class="screen">${subHead(titles[sub] || "Ajustes")}${body}</div>`;
+}
+function bindSettings(){
+  document.querySelectorAll("[data-sub]").forEach(r => r.onclick = () => { S.sub = r.dataset.sub; render(); });
+  const sub = S.sub;
+  if (sub === "connection"){
+    $("#set-test").onclick = () => toast(S.conn === "connected" ? "✅ Tu PC responde correctamente" : "⚠️ Ahora mismo no hay conexión");
+    $("#set-mode").onclick = () => {
+      S.mode = S.mode === "remote" ? "lan" : "remote"; LS.set("ocp_mode", S.mode);
+      if (S.mode === "lan") S.url = "http://192.168.1.50:28894";
+      else S.url = "https://mi-tunel.opentunnel.xyz";
+      render(); toast(S.mode === "remote" ? "Modo remoto: cifrado de extremo a extremo" : "Modo LAN: recuerda que sin VPN no va cifrado");
+    };
+    $("#set-forget").onclick = () => confirmSheet("¿Olvidar esta conexión?", "Se borrará la llave guardada en este teléfono y volverás a la configuración inicial. Tus conversaciones en el PC no se tocan.", "Olvidar conexión", forgetConnection, true);
+  } else if (sub === "security"){
+    $("#sec-pin").onchange = e => { S.pinEnabled = e.target.checked; LS.set("ocp_pin", S.pinEnabled ? "1" : "0"); toast(S.pinEnabled ? "Bloqueo activado (demo: PIN 1234)" : "Bloqueo desactivado"); };
+    $("#sec-autolock").onchange = e => { S.autoLock = e.target.value; LS.set("ocp_autolock", S.autoLock); toast("Auto-bloqueo: " + S.autoLock); };
+    $("#sec-flag").onchange = e => { S.flagSecure = e.target.checked; LS.set("ocp_flagsecure", S.flagSecure ? "1" : "0"); toast(S.flagSecure ? "Contenido oculto en capturas" : "Contenido visible en capturas"); };
+    $("#sec-locknow").onclick = () => { S.lock.entry = ""; S.screen = "lock"; render(); };
+    $("#sec-signout").onclick = () => confirmSheet(
+      "¿Cerrar sesión en todos los dispositivos?",
+      "En la app real, esto cambia la contraseña del servidor OpenCode: todos los dispositivos que la usen quedarán fuera, incluido este. Para volver a entrar, escanearás un QR nuevo desde tu PC. Tus conversaciones no se borran.",
+      "Expulsar a todos", () => { toast("Sesiones cerradas. Escanea un QR nuevo para entrar."); forgetConnection(); }, true);
+  } else if (sub === "appearance"){
+    document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { S.theme = b.dataset.themeSet; LS.set("ocp_theme", S.theme); render(); });
+    const r = $("#font-range");
+    if (r) r.oninput = () => {
+      S.fontScale = parseFloat(r.value); LS.set("ocp_font", String(S.fontScale));
+      phone.style.setProperty("--fs", (15 * S.fontScale) + "px");
+    };
+  } else if (sub === "notifications"){
+    document.querySelectorAll("[data-notif]").forEach(i => i.onchange = () => { S.notif[i.dataset.notif] = i.checked; toast("Notificaciones actualizadas"); });
+  } else if (sub === "always"){
+    document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = () => {
+      S.always = S.always.filter(a => a.id !== b.dataset.revoke);
+      render(); toast("Permiso quitado: el agente volverá a pedirlo");
+    });
+  } else if (sub === "help"){
+    $("#help-tour").onclick = () => { S.screen = "home"; S.sub = null; render(); setTimeout(startTour, 300); };
+    $("#help-gloss").onclick = () => { S.sub = "glossary"; render(); };
+    $("#help-about").onclick = () => { S.sub = "about"; render(); };
+  }
+}
+
+/* ---------------- tour ---------------- */
+const TOUR = [
+  { sel: "#connpill", title: "Tu conexión, siempre visible", text: "Este punto te dice si el teléfono está hablando con tu PC. Verde = conectado. Si se cae, la app se reconecta sola." },
+  { sel: ".sessioncard", title: "Tus conversaciones", text: "Cada tarjeta es una sesión: un trabajo con el agente. El color te dice si está trabajando, esperando tu permiso o inactiva." },
+  { sel: ".fab", title: "Pídele algo", text: "Con «Nueva sesión» empiezas una conversación. El agente trabaja en tu PC; tú solo conversas." },
+  { sel: ".bottomnav", title: "Todo al alcance del pulgar", text: "Inicio, Sesiones y Ajustes. En Ajustes › Seguridad controlas el PIN, la huella y quién tiene acceso." },
+  { sel: "#connpill", title: "Solo tú tienes acceso", text: "Tu llave se guarda cifrada en este teléfono, la app se bloquea con PIN/huella y el túnel remoto cifra todo. Nadie más puede entrar." }
+];
+function startTour(){ S.tourStep = 0; drawTour(); }
+function drawTour(){
+  document.querySelectorAll(".tourspot,.tourbox").forEach(e => e.remove());
+  if (S.tourStep < 0 || S.tourStep >= TOUR.length){
+    S.tourStep = -1; S.tourDone = true; LS.set("ocp_tour", "1");
+    return;
+  }
+  const step = TOUR[S.tourStep];
+  const target = $(step.sel, phone);
+  if (!target){ S.tourStep++; drawTour(); return; }
+  const r = target.getBoundingClientRect();
+  const pr = phone.getBoundingClientRect();
+  const spot = document.createElement("div"); spot.className = "tourspot";
+  spot.style.left = (r.left - pr.left - 6) + "px";
+  spot.style.top = (r.top - pr.top - 6) + "px";
+  spot.style.width = (r.width + 12) + "px";
+  spot.style.height = (r.height + 12) + "px";
+  phone.appendChild(spot);
+  const box = document.createElement("div"); box.className = "tourbox";
+  box.innerHTML = `<b>Paso ${S.tourStep + 1} de ${TOUR.length} · ${esc(step.title)}</b><p>${esc(step.text)}</p>
+    <div class="row"><button class="btn ghost" id="tour-skip" style="flex:1">Saltar tour</button><button class="btn primary" id="tour-next" style="flex:1">${S.tourStep === TOUR.length - 1 ? "¡Listo!" : "Siguiente"}</button></div>`;
+  phone.appendChild(box);
+  const below = r.bottom - pr.top + 14;
+  const boxH = 170;
+  box.style.left = "16px";
+  box.style.top = (below + boxH > pr.height - 20 ? Math.max(12, r.top - pr.top - boxH - 10) : below) + "px";
+  $("#tour-next").onclick = () => { S.tourStep++; drawTour(); };
+  $("#tour-skip").onclick = () => { S.tourStep = -1; S.tourDone = true; LS.set("ocp_tour", "1"); document.querySelectorAll(".tourspot,.tourbox").forEach(e => e.remove()); };
+}
+
+/* ---------------- arranque ---------------- */
+const _render = render;
+render = function(){
+  _render();
+  if (!S.onboarded || S.screen === "onboarding") bindOnboarding();
+  else if (S.screen === "lock") bindLock();
+  else if (S.screen === "home") bindHome();
+  else if (S.screen === "sessions") bindSessions();
+  else if (S.screen === "settings") bindSettings();
+};
+S.screen = S.onboarded && S.pinEnabled ? "lock" : (S.onboarded ? "home" : "onboarding");
+render();
+if (!S.onboarded){ /* onboarding directo */ }
+else if (S.screen === "home" && !S.tourDone) setTimeout(startTour, 500);
+</script>
+</body>
+</html>
