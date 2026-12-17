@@ -41,16 +41,24 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
       - name: Restaurar keystore de firma
+        id: keystore
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Los PRs de forks/Dependabot no reciben secretos (protección de GitHub).
+            # Compilan con una clave debug temporal: sirven para validar código, no para actualizar.
+            echo "::warning::Sin DEBUG_KEYSTORE_B64 en este PR: build de validación con clave debug temporal; se omite la verificación de firma."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
             echo "::error::Falta el secreto DEBUG_KEYSTORE_B64: la APK quedaría firmada con otra clave y no podría instalarse encima de la existente."
             exit 1
           fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
 
       - name: Dependencias y sync de Capacitor
         working-directory: app
@@ -65,6 +73,7 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Verificar firma del APK
+        if: steps.keystore.outputs.available == 'true'
         working-directory: app/android
         env:
           FIRMA_ESPERADA: b0d78f961ad8a9421482ee368a97f5b4800ed45f9346d46f3dbd8bc3671ef345
