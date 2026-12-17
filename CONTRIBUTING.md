@@ -49,6 +49,8 @@ revisa también las capturas generadas en `app/test-artifacts/`.
 `main` está protegida: los PRs necesitan el check **build** en verde y las
 conversaciones resueltas; no se permiten force-pushes ni borrado de la rama.
 Los administradores pueden publicar directamente cuando haga falta (p. ej. releases).
+En PRs de forks o Dependabot, CI compila con una clave debug temporal y omite la
+verificación de firma (GitHub no comparte secretos ahí); en `main` y tags sí se exige.
 
 ## Convenciones
 
