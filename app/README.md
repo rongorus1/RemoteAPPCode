@@ -23,9 +23,20 @@ APK resultante: `android/app/build/outputs/apk/debug/app-debug.apk`.
 Cópiala al teléfono (USB/Drive) e instálala (permite orígenes desconocidos solo para
 esa instalación). Es una build **debug** de uso personal, no publicada en Play Store.
 
-APK compilada el 2026-12-14: 5.302.401 bytes (5,06 MiB),
-`package com.rongorus.opencodepocket`, versión 1.3.0 (versionCode 4), `minSdk 26`, `targetSdk 37`.
-SHA-256 local: `9191826E589194C48B6A6C2D2D78F6B743FC0049B9CE90CB787FF06AA64CA4E7`.
+APK compilada el 2026-12-16: 5.310.495 bytes (5,06 MiB),
+`package com.rongorus.opencodepocket`, versión 1.4.0 (versionCode 5), `minSdk 26`, `targetSdk 37`.
+SHA-256 local: `85223A056D6DE9CB81D6B73FEC998FA0DA3EFB56ADE68D4A22D3C3F79535D7F6`.
+Cambios v1.4.0:
+- **Notificaciones del dispositivo**: permiso `POST_NOTIFICATIONS` (Android 13+) pedido en la app
+  y estado visible en Ajustes › Notificaciones (con botones para permitir, abrir ajustes de
+  Android y enviar un aviso de prueba). Dos canales nativos: «Permisos, preguntas e
+  interrupciones» (alta prioridad) y «Tareas y conexión».
+- Avisos automáticos para: **solicitud de permiso**, **pregunta del agente** (`form.created`),
+  **tarea interrumpida o con error** (`session.execution.interrupted/failed/session.error`) y
+  **tarea terminada** (`session.execution.succeeded` / `session.idle`), además de problemas de
+  conexión. Tocar la notificación abre la conversación correspondiente.
+- Ajustes › Notificaciones con 5 interruptores independientes: permiso, pregunta, interrumpida
+  o con error, terminada y conexión. Se conserva toast + vibración con la app abierta.
 Cambios v1.3.0:
 - **Selector de modelo por sesión**: menú ⋯ del chat → «🧠 Modelo»; lista los modelos de
   los proveedores activados en tu PC (OpenCode API gratuitos y OpenCode Go), con nivel de
@@ -94,17 +105,18 @@ Cambios v1.1.0:
 
 ## Pendientes (v2)
 
-- Servicio en primer plano para avisar de permisos con la app en segundo plano
-  (hoy: avisos en foreground con toast + vibración).
+- Servicio en primer plano para garantizar la recepción de avisos cuando Android suspende
+  o mata el proceso de la app (hoy las notificaciones se disparan desde el flujo SSE mientras
+  la app sigue viva, incluso en segundo plano).
 - Push con la app cerrada (FCM): las rutas push del servidor son experimentales.
 - Escaneo de QR con cámara; certificate pinning del dominio del túnel.
-- Prueba en dispositivo real del canje de pairing y del mapeo de eventos SSE
-  (el mapeo actual es defensivo y está verificado contra la especificación, no
-  contra un servidor vivo).
+- Respuesta a formularios/preguntas (`form.created`) desde la app: hoy se notifica la pregunta,
+  pero se responde desde OpenCode en el PC.
 
 ## Pruebas
 
-- `node scripts/smoke.mjs`: 19 pruebas en Edge headless real (CDP) sobre `www/`
-  servido localmente: onboarding, demo, permisos, streaming, temas, bloqueo PIN,
-  0 errores de consola y 0 violaciones CSP. Artefactos en `test-artifacts/`.
+- `node scripts/smoke.mjs`: 23 pruebas en Edge headless real (CDP) sobre `www/`
+  servido localmente: onboarding, demo, permisos, streaming, temas, notificaciones
+  (5 avisos y persistencia de preferencias), bloqueo PIN, 0 errores de consola y
+  0 violaciones CSP. Artefactos en `test-artifacts/`.
 - `node scripts/serve.mjs`: servidor estático local para probar la UI en navegador.

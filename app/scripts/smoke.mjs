@@ -195,6 +195,20 @@ try {
   await click('[data-theme-set="dark"]');
   await click('[data-back="settings"]');
 
+  // notificaciones: permisos del dispositivo y 5 tipos de aviso
+  await click('[data-sub="notifications"]');
+  await waitFor(`document.querySelectorAll('[data-notif]').length === 5`, 3000, "ajustes de notificaciones");
+  ok("Ajustes › Notificaciones: 5 tipos de aviso configurables", true);
+  ok("Avisos de permiso, pregunta, interrupción y fin activados por defecto", await evalJS(`["notifPerm","notifQuestion","notifInterrupted","notifDone"].every(k => document.querySelector('[data-notif="' + k + '"]').checked)`));
+  ok("Aviso de conexión desactivado por defecto", await evalJS(`!document.querySelector('[data-notif="notifConn"]').checked`));
+  await evalJS(`(() => { const i = document.querySelector('[data-notif="notifDone"]'); i.checked = false; i.dispatchEvent(new Event("change")); return true; })()`);
+  await waitFor(`JSON.parse(localStorage.getItem('ocp_prefs')).notifDone === false`, 2000, "pref notifDone false");
+  ok("Preferencia de notificación se guarda en localStorage", true);
+  await evalJS(`(() => { const i = document.querySelector('[data-notif="notifDone"]'); i.checked = true; i.dispatchEvent(new Event("change")); return true; })()`);
+  await waitFor(`JSON.parse(localStorage.getItem('ocp_prefs')).notifDone === true`, 2000, "pref notifDone true");
+  await click('[data-back="settings"]');
+  await waitFor(`!!document.querySelector('[data-sub="security"]')`, 3000, "volver a ajustes");
+
   // bloqueo + PIN demo
   await click('[data-sub="security"]');
   await waitFor(`!!document.querySelector('#sec-locknow')`, 3000, "seguridad");

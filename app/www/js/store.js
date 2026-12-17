@@ -15,8 +15,11 @@ const DEFAULTS = {
   pinEnabled: true,       // bloqueo de app activo
   bioOnly: false,         // solo huella del sistema (sin PIN propio)
   notifPerm: true,
+  notifQuestion: true,
+  notifInterrupted: true,
   notifDone: true,
   notifConn: false,
+  notifAsked: false,     // ya se pidió permiso de notificaciones a Android
   demo: false,            // modo demo (datos falsos)
   onboarded: false,
   tourDone: false,

@@ -29,6 +29,8 @@ Hecho con **Capacitor 9** + **Kotlin/OkHttp**. Build personal, fuera de Play Sto
 - Tarjetas de permiso con **Una vez / Siempre / Rechazar**.
 - **Selector de modelo por sesión** (menú ⋯ del chat): modelos gratuitos de OpenCode y de
   OpenCode Go, con elección opcional del nivel de razonamiento.
+- **Notificaciones del dispositivo** para permisos, preguntas del agente, tareas interrumpidas
+  o con error y tareas terminadas (permiso de Android 13+ y canales nativos).
 - Conexión remota por túnel (`opencode pair --remote`) o manual con token/contraseña.
 - Credencial guardada cifrada con **Android Keystore**; PIN/huella y `FLAG_SECURE`.
 - **Actualizaciones desde GitHub Releases** con comparación de versión y descarga del APK.
@@ -39,7 +41,7 @@ Hecho con **Capacitor 9** + **Kotlin/OkHttp**. Build personal, fuera de Play Sto
 app/                 Proyecto Capacitor (web + Android)
   www/               UI (módulos ES: app.js, api.js, bridge.js, store.js, demo.js)
   android/           Proyecto Android (Gradle, plugins Kotlin)
-  scripts/           smoke.mjs (19 pruebas UI), serve.mjs, copy-vendor.mjs
+  scripts/           smoke.mjs (23 pruebas UI), serve.mjs, copy-vendor.mjs
 design/              Prototipo HTML, DISENO.md e INVESTIGACION.md
 docs/screenshots/    Capturas usadas en este README
 .github/workflows/   CI: compila la APK y publica Releases al etiquetar v*

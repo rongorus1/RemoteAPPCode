@@ -7,7 +7,7 @@
      - demo: datos falsos (sin servidor), portado del prototipo
    PIN demo: 1234. La credencial real NUNCA toca localStorage.
    ============================================================ */
-import { isNative, OpenCodeBridge, SecureStore, AppLock, Update } from "./bridge.js";
+import { isNative, OpenCodeBridge, SecureStore, AppLock, Update, DeviceNotifications } from "./bridge.js";
 import { loadPrefs, savePrefs, autoLockMs, cache, loadAlways, saveAlways, LS } from "./store.js";
 import { OpenCodeClient, exchangePairCode, parsePairLink } from "./api.js";
 import { demoSessions, runDemoAgent, demoDecide } from "./demo.js";
@@ -35,9 +35,10 @@ const S = {
   hasPin: false,
   unlocked: false,
   pinSetup: null,
-  appVersion: "1.3.0",
+  appVersion: "1.4.0",
   update: null,
-  models: null, providers: null, modelsAt: 0
+  models: null, providers: null, modelsAt: 0,
+  notif: { granted: false, enabled: false, sdk: 0, loaded: false }
 };
 function freshOb() {
   return { step: 1, mode: "remote", tab: "url", url: "", link: "", keyTab: "pair", key: "", code: "", busy: false, err: "" };
@@ -68,6 +69,89 @@ function toast(msg) {
   const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
   wrap.appendChild(t);
   setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(() => t.remove(), 320); }, 2600);
+}
+
+/* ---------------- notificaciones del dispositivo (Android) ---------------- */
+const notifReady = () => isNative && S.notif.granted && S.notif.enabled;
+const clipText = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const sessionTitle = sid => { const s = S.sessions.find(x => x.id === sid); return (s && s.title) || "Conversación"; };
+let notifAskQueued = false;
+let notifAskDone = false;
+async function refreshNotifStatus() {
+  if (!isNative) { S.notif = { granted: true, enabled: true, sdk: 0, loaded: true }; return S.notif; }
+  try {
+    const st = await DeviceNotifications.status();
+    S.notif = { granted: !!st.granted, enabled: !!st.enabled, sdk: st.sdk || 0, loaded: true };
+  } catch (e) {
+    S.notif = { granted: false, enabled: false, sdk: 0, loaded: true };
+  }
+  return S.notif;
+}
+async function requestDeviceNotifPermission(fromUser) {
+  if (!isNative) {
+    if (fromUser) toast("Las notificaciones del dispositivo están en la app Android.");
+    return false;
+  }
+  try {
+    const st = await DeviceNotifications.requestPermission();
+    S.notif = { granted: !!st.granted, enabled: !!st.enabled, sdk: st.sdk || 0, loaded: true };
+    const ok = S.notif.granted && S.notif.enabled;
+    if (ok) { if (fromUser) toast("🔔 Notificaciones activadas"); }
+    else if (fromUser) toast("🔕 Sin permiso de notificaciones. Puedes activarlo en Ajustes de Android.");
+    if (S.screen === "settings" && S.sub === "notifications") render();
+    return ok;
+  } catch (e) {
+    if (fromUser) toast("No se pudo pedir el permiso de notificaciones");
+    return false;
+  }
+}
+function queueNotifPermissionCheck() {
+  if (!isNative || notifAskQueued || notifAskDone) return;
+  if (!S.backend || S.screen === "onboarding" || S.screen === "lock") return;
+  notifAskQueued = true;
+  setTimeout(async () => {
+    notifAskQueued = false;
+    if (notifAskDone) return;
+    notifAskDone = true;
+    await refreshNotifStatus();
+    if (!notifReady() && !S.prefs.notifAsked) {
+      S.prefs.notifAsked = true; savePrefs(S.prefs);
+      await requestDeviceNotifPermission(false);
+    }
+    if (S.screen === "settings" && S.sub === "notifications") render();
+  }, 700);
+}
+function deviceNotify({ key, title, body, sessionId, channel, tag }) {
+  if (!notifReady()) return false;
+  const t = tag || `ocp:${key}:${sessionId || "global"}`;
+  try {
+    const p = DeviceNotifications.show({
+      id: 1001, tag: t, title, body,
+      channel: channel || "alerts", sessionId: sessionId || ""
+    });
+    if (p && p.then) p.then(r => {
+      if (r && r.shown === false && r.reason === "permission") {
+        refreshNotifStatus().then(() => { if (S.screen === "settings" && S.sub === "notifications") render(); });
+      }
+    }).catch(() => {});
+    return true;
+  } catch (e) { return false; }
+}
+async function handleOpenedNotification() {
+  if (!isNative || S.backend !== "real" || !S.unlocked) return;
+  let r = null;
+  try { r = await DeviceNotifications.getOpenedSession(); } catch (e) { return; }
+  const sid = r && r.sessionId;
+  if (!sid) return;
+  if (!S.sessions.some(x => x.id === sid)) {
+    try { await loadSessions(); } catch (e) { /* seguimos con marcador local */ }
+  }
+  let s = S.sessions.find(x => x.id === sid);
+  if (!s) {
+    s = { id: sid, title: "Conversación", status: "idle", ts: Date.now(), snippet: "", msgs: [], isNew: false };
+    S.sessions.unshift(s);
+  }
+  S.activeId = sid; S.screen = "chat"; S.sub = null; render(); loadHistory(s);
 }
 function sheet(html) {
   closeSheet();
@@ -177,7 +261,10 @@ function setConn(state, attempt) {
     if (open && S.screen === "chat" && S.unlocked) loadHistory(open);
   }
   if (state === "autherror") toast("🔑 La llave ya no es válida. Configura la conexión de nuevo.");
-  else if (state === "offline" && prev === "connected" && S.prefs.notifConn) toast("📴 Se perdió la conexión con tu PC");
+  else if (state === "offline" && prev === "connected" && S.prefs.notifConn) {
+    toast("📴 Se perdió la conexión con tu PC");
+    deviceNotify({ key: "conn", title: "📴 Se perdió la conexión", body: "No se encuentra tu PC. La app seguirá intentando reconectar.", channel: "done", tag: "ocp:conn" });
+  }
 }
 function patchConn() {
   const pill = $("#connpill"); if (pill) pill.outerHTML = connPill();
@@ -251,7 +338,10 @@ function simulateDrop() {
 }
 function doForget() {
   if (S.client) { S.client.stop(); S.client = null; }
-  if (isNative) SecureStore.remove({ key: "connection" }).catch(() => {});
+  if (isNative) {
+    SecureStore.remove({ key: "connection" }).catch(() => {});
+    DeviceNotifications.cancelAll().catch(() => {});
+  }
   cache.clearAll();
   S.prefs.onboarded = false; S.prefs.demo = false; savePrefs(S.prefs);
   S.backend = null; S.sessions = []; S.activeId = null; S.url = "";
@@ -279,6 +369,7 @@ function render() {
   else if (S.screen === "settings") bindSettings();
   else if (S.screen === "chat") bindChat();
   if (S.screen === "home" && S.backend && S.tourStep >= 0) drawTour();
+  if (isNative) queueNotifPermissionCheck();
 }
 function bindCommon() {
   const pill = $("#connpill"); if (pill) pill.onclick = connectionSheet;
@@ -394,6 +485,7 @@ function unlock() {
   S.unlocked = true; hiddenAt = 0;
   S.screen = "home"; render();
   if (!S.prefs.tourDone) setTimeout(startTour, 450);
+  setTimeout(handleOpenedNotification, 150);
 }
 function lockNow() {
   S.unlocked = false; S.lock.entry = ""; S.lock.fails = 0;
@@ -885,14 +977,14 @@ function handleServerEvent(evt) {
       appendDelta(sid, p.assistantMessageID || p.messageID || "live", String(p.delta || ""));
       break;
     case "session.idle":
-      finalizeSession(sid);
+      finalizeSession(sid, "done");
       syncSessionAfterRun(sid);
       break;
     case "session.status": {
       const st = typeof p.status === "string" ? p.status : (p.status && p.status.type) || "";
       const s = S.sessions.find(x => x.id === sid);
       if (s && st) {
-        if (st === "idle") finalizeSession(sid);
+        if (st === "idle") finalizeSession(sid, "done");
         else { s.status = "working"; if (chatOpen(sid)) { setChip("working"); setStatusText("⚙️ Qué pasa ahora: el agente está trabajando en tu PC."); } }
       }
       break;
@@ -934,9 +1026,18 @@ function handleServerEvent(evt) {
       break;
     }
     case "session.execution.succeeded":
-    case "session.execution.failed":
+      finalizeSession(sid, "done");
+      syncSessionAfterRun(sid);
+      break;
+    case "session.execution.failed": {
+      const err = p.error || {};
+      const detail = typeof err === "string" ? err : (err.message || err.title || (err.data && err.data.message) || "");
+      finalizeSession(sid, "failed", detail);
+      syncSessionAfterRun(sid);
+      break;
+    }
     case "session.execution.interrupted":
-      finalizeSession(sid);
+      finalizeSession(sid, "interrupted", p.reason || "");
       syncSessionAfterRun(sid);
       break;
     case "session.model.selected": {
@@ -946,9 +1047,16 @@ function handleServerEvent(evt) {
       }
       break;
     }
-    case "session.error":
-      toast("⚠️ El agente reportó un error en tu PC");
-      finalizeSession(sid);
+    case "session.error": {
+      const err = p.error || {};
+      const detail = typeof err === "string" ? err : (err.message || err.title || "");
+      finalizeSession(sid, "failed", detail);
+      syncSessionAfterRun(sid);
+      break;
+    }
+    case "form.created":
+    case "question.asked":
+      handleQuestionEvent(p);
       break;
     case "permission.asked":
       addPermission(p);
@@ -988,7 +1096,7 @@ function appendDelta(sid, mid, delta) {
     setStatusText("⚙️ Qué pasa ahora: el agente está escribiendo su respuesta.");
   }
 }
-function finalizeSession(sid) {
+function finalizeSession(sid, outcome = "done", detail = "") {
   const s = S.sessions.find(x => x.id === sid);
   if (!s) return;
   const wasWorking = s.status === "working";
@@ -1004,7 +1112,29 @@ function finalizeSession(sid) {
     setChip(s.status);
     setStatusText(s.status === "permission" ? "🛡️ El agente necesita tu permiso para continuar." : "💬 Esperando tu próximo mensaje.");
   } else if (S.screen === "home" || S.screen === "sessions") render();
-  if (wasWorking && s.status === "idle" && S.prefs.notifDone) { toast("✅ Tarea terminada"); vibrate(15); }
+  if (!wasWorking || s.status !== "idle") return;
+  if (outcome === "interrupted") {
+    // Si el usuario acaba de interrumpir desde esta app, no hace falta otra alerta.
+    const local = s._interruptingAt && Date.now() - s._interruptingAt < 10000;
+    s._interruptingAt = 0;
+    if (detail === "user" && local) return;
+    if (!S.prefs.notifInterrupted) return;
+    const reason = { user: "Interrumpida por el usuario", shutdown: "El PC se apagó o reinició",
+      superseded: "Reemplazada por una nueva ejecución", inactivity: "Interrumpida por inactividad" }[detail] || "La ejecución se interrumpió";
+    toast("⏹ Tarea interrumpida"); vibrate([30, 60, 30]);
+    deviceNotify({ key: "interrupted", title: "⏹ Tarea interrumpida", body: `${sessionTitle(sid)} · ${reason}`, sessionId: sid, channel: "alerts" });
+  } else if (outcome === "failed") {
+    s._interruptingAt = 0;
+    if (!S.prefs.notifInterrupted) return;
+    const why = clipText(detail || "El agente reportó un error", 140);
+    toast("⚠️ La tarea falló"); vibrate([30, 60, 30]);
+    deviceNotify({ key: "failed", title: "⚠️ La tarea falló", body: `${sessionTitle(sid)} · ${why}`, sessionId: sid, channel: "alerts" });
+  } else {
+    s._interruptingAt = 0;
+    if (!S.prefs.notifDone) return;
+    toast("✅ Tarea terminada"); vibrate(15);
+    deviceNotify({ key: "done", title: "✅ Tarea terminada", body: `${sessionTitle(sid)} · ${lastText ? clipText(lastText.text, 140) : "El agente terminó de trabajar."}`, sessionId: sid, channel: "done" });
+  }
 }
 // Al terminar una ejecución, resincronizar desde el servidor pasado un instante:
 // así el texto final aparece aunque se hayan perdido deltas SSE o el evento de cierre.
@@ -1052,8 +1182,33 @@ function addPermission(p) {
     setChip("permission");
     setStatusText("🛡️ El agente necesita tu permiso para continuar.");
   } else if (S.screen === "home" || S.screen === "sessions") render();
-  if (S.prefs.notifPerm) { vibrate([25, 50, 25]); toast("🛡️ El agente pide permiso"); }
-  // TODO v1.1: servicio en primer plano para avisar con la pantalla apagada (ver README).
+  if (S.prefs.notifPerm) {
+    vibrate([25, 50, 25]); toast("🛡️ El agente pide permiso");
+    deviceNotify({
+      key: "perm", title: "🛡️ El agente pide permiso",
+      body: `${s.title || "Conversación"} · ${clipText(perm.cmd || perm.action, 140)}`,
+      sessionId: sid, channel: "alerts"
+    });
+  }
+}
+function handleQuestionEvent(p) {
+  const form = (p && p.form) || p || {};
+  const sid = form.sessionID || p.sessionID || p.sessionId || "";
+  const title = String(form.title || p.title || "El agente tiene una pregunta");
+  const s = S.sessions.find(x => x.id === sid);
+  if (s) {
+    s.snippet = "Pregunta: " + title; s.ts = Date.now();
+    cache.saveSessions(S.sessions);
+    if (S.screen === "home" || S.screen === "sessions") render();
+  }
+  if (!S.prefs.notifQuestion) return;
+  toast("❓ " + clipText(title, 80));
+  vibrate([25, 50, 25]);
+  deviceNotify({
+    key: "question", title: "❓ El agente te pregunta",
+    body: `${s ? (s.title || "Conversación") : "Conversación"} · ${clipText(title, 140)}`,
+    sessionId: sid, channel: "alerts", tag: `ocp:q:${form.id || sid || "form"}`
+  });
 }
 function resolvePermissionEvent(p) {
   const id = p.id || p.requestID;
@@ -1366,7 +1521,8 @@ function bindChat() {
     $("#cm-interrupt", ov).onclick = async () => {
       closeSheet(); S.chatRun++;
       if (S.backend === "real") {
-        try { await S.client.interrupt(s.id); } catch (e) { toast("No se pudo interrumpir: revisa la conexión"); return; }
+        s._interruptingAt = Date.now();
+        try { await S.client.interrupt(s.id); } catch (e) { s._interruptingAt = 0; toast("No se pudo interrumpir: revisa la conexión"); return; }
       }
       s.status = "idle"; s.snippet = "Interrumpiste al agente";
       s.msgs = s.msgs.filter(m => m.kind !== "status");
@@ -1565,11 +1721,12 @@ function bindSessions() {
 function viewSettings() {
   if (S.sub) return viewSettingsSub();
   const isDemo = S.backend === "demo";
+  const notifSummary = !S.prefs.notifPerm ? "Silenciadas" : (isNative && !(S.notif.granted && S.notif.enabled)) ? "Permiso del dispositivo pendiente" : "Avisos activados";
   const rows = [
     ["connection", "🔗", "Conexión", isDemo ? "Modo demo (datos falsos)" : S.conn === "connected" ? "Conectado · " + (S.mode === "remote" ? "túnel remoto" : "LAN") : "Sin conexión"],
     ["security", "🛡️", "Seguridad", S.prefs.pinEnabled ? "Bloqueo activado" : "Bloqueo desactivado"],
     ["appearance", "🎨", "Apariencia", (S.prefs.theme === "light" ? "Tema claro" : S.prefs.theme === "system" ? "Tema del sistema" : "Tema oscuro") + " · letra " + Math.round(15 * S.prefs.font) + " pt"],
-    ["notifications", "🔔", "Notificaciones", S.prefs.notifPerm ? "Pedidos de permiso activados" : "Silenciadas"],
+    ["notifications", "🔔", "Notificaciones", notifSummary],
     ["always", "✅", "Permisos «Siempre»", S.always.length + " otorgados (reversibles)"],
     ["updates", "⬆️", "Actualizaciones", S.update && S.update.available ? `v${S.update.latest} disponible · descargar` : "Buscar actualizaciones en GitHub"],
     ["help", "❓", "Ayuda", "Tour, glosario y acerca de"]
@@ -1645,15 +1802,27 @@ function viewSettingsSub() {
     </div>`;
   } else if (sub === "notifications") {
     const items = [
-      ["notifPerm", "Pedidos de permiso", "Lo más importante: te avisa cuando el agente necesita tu aprobación. Recomendado."],
-      ["notifDone", "Tarea terminada", "Un aviso suave cuando el agente acaba lo que le pediste."],
+      ["notifPerm", "Solicitud de permiso", "Cuando el agente necesita tu aprobación para ejecutar una acción."],
+      ["notifQuestion", "Pregunta del agente", "Cuando el agente te hace una pregunta en una conversación."],
+      ["notifInterrupted", "Tarea interrumpida o con error", "Si la ejecución se interrumpe o falla."],
+      ["notifDone", "Tarea terminada", "Un aviso cuando el agente acaba lo que le pediste."],
       ["notifConn", "Problemas de conexión", "Avisa si se pierde el contacto con tu PC."]
     ];
-    body = `<div class="content"><div class="card">
+    const ok = S.notif.granted && S.notif.enabled;
+    const permCard = isNative
+      ? `<div class="card">
+          <div class="spread"><span class="small"><b>Permiso del dispositivo</b></span><b class="small">${ok ? "✅ Activado" : "🔕 No concedido"}</b></div>
+          <p class="tiny muted" style="margin:8px 0 0;line-height:1.5">${ok ? "Android permite que OpenCode Pocket muestre notificaciones." : "Android necesita tu permiso para mostrar notificaciones de la app."}</p>
+          ${ok ? `<button class="btn" id="notif-test" style="margin-top:10px">Enviar aviso de prueba</button>`
+               : `<button class="btn primary" id="notif-ask" style="margin-top:10px">Permitir notificaciones</button>
+                  <button class="btn ghost" id="notif-settings" style="margin-top:8px">Abrir ajustes de Android</button>`}
+        </div>`
+      : `<div class="banner good" style="margin:0 0 12px">En el navegador de escritorio solo existe la demo; las notificaciones del dispositivo están en la app Android.</div>`;
+    body = `<div class="content">${permCard}<div class="card">
       ${items.map(([k, t, d]) => `<div class="setting"><div class="txt"><b>${t}</b><span class="tiny muted">${d}</span></div>
         <label class="switch"><input type="checkbox" data-notif="${k}" ${S.prefs[k] ? "checked" : ""}><span class="track"></span><span class="knob"></span></label></div>`).join("")}
     </div>
-    <p class="tiny muted" style="margin:10px 2px;line-height:1.6">Por ahora los avisos llegan con la app abierta (toast + vibración). Los avisos con la pantalla apagada llegarán en una próxima versión.</p></div>`;
+    <p class="tiny muted" style="margin:10px 2px;line-height:1.6">Los avisos usan las notificaciones de Android (canales «Permisos, preguntas e interrupciones» y «Tareas y conexión»). Con la app abierta también verás toast y vibración.</p></div>`;
   } else if (sub === "always") {
     body = `<div class="content">
       <p class="small muted" style="margin:6px 2px 12px;line-height:1.5">Los permisos que aprobaste con «Siempre». Quita cualquiera con un toque; el agente volverá a pedirlo.</p>
@@ -1779,7 +1948,16 @@ function bindSettings() {
       phone.style.setProperty("--fs", (15 * S.prefs.font) + "px");
     };
   } else if (sub === "notifications") {
-    document.querySelectorAll("[data-notif]").forEach(i => i.onchange = () => { S.prefs[i.dataset.notif] = i.checked; savePrefs(S.prefs); toast("Notificaciones actualizadas"); });
+    document.querySelectorAll("[data-notif]").forEach(i => i.onchange = async () => {
+      S.prefs[i.dataset.notif] = i.checked; savePrefs(S.prefs); toast("Notificaciones actualizadas");
+      if (i.checked && isNative && !notifReady()) await requestDeviceNotifPermission(true);
+    });
+    const ask = $("#notif-ask"); if (ask) ask.onclick = () => requestDeviceNotifPermission(true);
+    const st = $("#notif-settings"); if (st) st.onclick = () => DeviceNotifications.openSettings().catch(() => toast("No se pudieron abrir los ajustes de Android"));
+    const test = $("#notif-test"); if (test) test.onclick = () => {
+      const sent = deviceNotify({ key: "test", title: "🔔 OpenCode Pocket", body: "Las notificaciones funcionan correctamente.", channel: "alerts", tag: "ocp:test" });
+      toast(sent ? "Aviso de prueba enviado" : "Activa el permiso de notificaciones primero");
+    };
   } else if (sub === "always") {
     document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = () => {
       S.always = S.always.filter(a => a.id !== b.dataset.revoke);
@@ -1854,6 +2032,10 @@ document.addEventListener("visibilitychange", () => {
       lockNow();
     }
     hiddenAt = 0;
+    if (isNative) {
+      refreshNotifStatus().then(() => { if (S.screen === "settings" && S.sub === "notifications") render(); });
+      setTimeout(handleOpenedNotification, 100);
+    }
     if (S.backend === "real" && S.client) {
       S.client.retryNow();
       if (S.conn === "connected") {
@@ -1907,6 +2089,7 @@ async function boot() {
   applyTheme();
   if (isNative) {
     Update.info().then(r => { if (r && r.version) S.appVersion = r.version; }).catch(() => {});
+    refreshNotifStatus().catch(() => {});
     setTimeout(autoCheckUpdates, 4000);
   }
   if (isNative) {
@@ -1925,7 +2108,7 @@ async function boot() {
       try { await SecureStore.clear(); } catch (e2) { /* noop */ }
     }
     if (conn && conn.baseUrl && conn.credential) {
-      try { await startReal(conn, true); return; }
+      try { await startReal(conn, true); setTimeout(handleOpenedNotification, 300); return; }
       catch (e) { toast("No se pudo restaurar la conexión. Configúrala de nuevo."); }
     }
     if (S.prefs.demo && S.prefs.onboarded) { enterDemo(true); return; }
@@ -1939,11 +2122,12 @@ async function boot() {
 
 // Gancho mínimo de depuración/pruebas (sin credenciales ni datos sensibles).
 window.__ocp = {
-  version: "1.3.0",
+  version: "1.4.0",
   screen: () => S.screen,
   backend: () => S.backend,
   conn: () => S.conn,
-  sessions: () => S.sessions.map(s => ({ id: s.id, title: s.title, status: s.status }))
+  sessions: () => S.sessions.map(s => ({ id: s.id, title: s.title, status: s.status })),
+  notif: () => ({ granted: S.notif.granted, enabled: S.notif.enabled, prefs: { perm: S.prefs.notifPerm, question: S.prefs.notifQuestion, interrupted: S.prefs.notifInterrupted, done: S.prefs.notifDone, conn: S.prefs.notifConn } })
 };
 
 boot();

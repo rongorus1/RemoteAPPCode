@@ -13,3 +13,5 @@ export const SecureStore = registerPlugin("SecureStore");
 export const AppLock = registerPlugin("AppLock");
 // Comprobación de actualizaciones en GitHub Releases (solo nativo).
 export const Update = registerPlugin("Update");
+// Permiso de notificaciones del dispositivo + avisos locales Android.
+export const DeviceNotifications = registerPlugin("DeviceNotifications");

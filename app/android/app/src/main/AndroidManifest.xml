@@ -41,6 +41,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Vibración háptica al llegar permisos (navigator.vibrate en el WebView) -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Notificaciones locales (Android 13+ requiere permiso en tiempo de ejecución) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- USE_BIOMETRIC la aporta el manifest de androidx.biometric (merge automático) -->
 
     <!--
