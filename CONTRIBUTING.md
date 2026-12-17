@@ -46,6 +46,10 @@ revisa también las capturas generadas en `app/test-artifacts/`.
 4. Abre una Pull Request con el formulario `.github/PULL_REQUEST_TEMPLATE.md`.
 5. Espera la revisión y que el workflow **Build APK** pase.
 
+`main` está protegida: los PRs necesitan el check **build** en verde y las
+conversaciones resueltas; no se permiten force-pushes ni borrado de la rama.
+Los administradores pueden publicar directamente cuando haga falta (p. ej. releases).
+
 ## Convenciones
 
 - UI y documentación orientadas al usuario: español claro y sencillo.
