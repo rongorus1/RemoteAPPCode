@@ -1,0 +1,39 @@
+name: "✨ Solicitud de funcionalidad"
+description: "Propón una mejora para OpenCode Pocket"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe el problema que quieres resolver antes de proponer la solución.
+        No incluyas tokens, contraseñas ni datos privados.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problema o necesidad"
+      description: "¿Qué te resulta difícil o imposible hacer ahora?"
+      placeholder: "Me gustaría poder…"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Propuesta"
+      description: "Explica cómo debería comportarse la app, con un ejemplo si puedes."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternativas consideradas"
+      description: "Otras formas de resolverlo o trabajo manual que usas ahora."
+
+  - type: input
+    id: version
+    attributes:
+      label: "Versión de la app"
+      placeholder: "1.4.0"

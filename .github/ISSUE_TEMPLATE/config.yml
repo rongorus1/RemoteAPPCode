@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "🔐 Reporte privado de seguridad"
+    url: "https://github.com/rongorus1/RemoteAPPCode/security/advisories/new"
+    about: "Para vulnerabilidades usa un Security Advisory privado; no abras un issue público."
+  - name: "📦 Descargas y versiones"
+    url: "https://github.com/rongorus1/RemoteAPPCode/releases"
+    about: "Consulta la última APK, cambios y versiones anteriores."
+  - name: "🤝 Cómo contribuir"
+    url: "https://github.com/rongorus1/RemoteAPPCode/blob/main/CONTRIBUTING.md"
+    about: "Guía para proponer cambios, compilar y abrir una Pull Request."

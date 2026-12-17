@@ -1,0 +1,63 @@
+name: "🐞 Informe de error"
+description: "Cuéntanos qué no funciona en OpenCode Pocket"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar el error. **No incluyas tokens, contraseñas, enlaces de pairing ni datos personales.**
+        Para vulnerabilidades de seguridad usa el proceso privado indicado en `SECURITY.md`.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "¿Qué pasó?"
+      description: "Describe el problema con claridad: qué esperabas y qué ocurrió en realidad."
+      placeholder: "Al abrir una conversación, la app…"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "Versión de la app"
+      placeholder: "1.4.0"
+    validations:
+      required: true
+
+  - type: input
+    id: android
+    attributes:
+      label: "Versión de Android y dispositivo"
+      placeholder: "Android 14 · Pixel 8"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Pasos para reproducirlo"
+      placeholder: |
+        1. Abre la app.
+        2. Ve a Ajustes › Notificaciones.
+        3. Pulsa «Enviar aviso de prueba».
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Capturas o registros"
+      description: "Adjunta capturas o mensajes de error. Oculta cualquier dato sensible antes de enviarlos."
+      render: text
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "Antes de enviar"
+      options:
+        - label: "Comprobé que estoy usando la última versión publicada."
+          required: true
+        - label: "Busqué en los issues existentes y no encontré un duplicado."
+          required: true

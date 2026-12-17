@@ -1,10 +1,19 @@
 # OpenCode Pocket
 
+[![Build APK](https://github.com/rongorus1/RemoteAPPCode/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/rongorus1/RemoteAPPCode/actions/workflows/build-apk.yml)
+[![Última release](https://img.shields.io/github/v/release/rongorus1/RemoteAPPCode?display_name=tag&sort=semver)](https://github.com/rongorus1/RemoteAPPCode/releases/latest)
+[![Licencia MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
+[![Capacitor 9](https://img.shields.io/badge/Capacitor-9-119EFF?logo=capacitor&logoColor=white)](https://capacitorjs.com/)
+
 Control remoto para Android de **OpenCode**, el agente de programación que vive en tu PC.
 Conversa con el agente, mira lo que hace y aprueba permisos desde el teléfono. La conexión
 se configura una sola vez (túnel remoto cifrado o LAN) y la app la recuerda.
 
 Hecho con **Capacitor 9** + **Kotlin/OkHttp**. Build personal, fuera de Play Store.
+
+**[⬇️ Descargar APK](https://github.com/rongorus1/RemoteAPPCode/releases/latest/download/app-debug.apk)**
+· [Changelog](CHANGELOG.md) · [Contribuir](CONTRIBUTING.md) · [Seguridad](SECURITY.md)
 
 ## ⬇️ Descargar
 
@@ -47,6 +56,15 @@ docs/screenshots/    Capturas usadas en este README
 .github/workflows/   CI: compila la APK y publica Releases al etiquetar v*
 ```
 
+## Documentación
+
+- [CHANGELOG.md](CHANGELOG.md) — historial de versiones.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — entorno, pruebas, PRs y proceso de release.
+- [SECURITY.md](SECURITY.md) — versiones soportadas y reporte privado de vulnerabilidades.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — normas de colaboración.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — licencias de dependencias.
+- [design/](design/) — prototipo y decisiones de diseño.
+
 ## Compilar en local
 
 Requisitos: Node 24+, JDK 21, Android SDK con `platforms;android-37.2` y
@@ -72,9 +90,11 @@ Pruebas de UI: `cd app && node scripts/smoke.mjs`.
 ## Publicar una actualización
 
 1. Sube `versionCode` y `versionName` en `app/android/app/build.gradle` (y `app/package.json`).
-2. Commit y tag: `git tag v1.1.0 && git push origin main --tags`.
-3. El workflow compila y adjunta `app-debug.apk` al Release. La app lo detectará y
-   ofrecerá la descarga en Ajustes › Actualizaciones.
+2. Actualiza `CHANGELOG.md`, haz commit y crea el tag: `git tag vX.Y.Z && git push origin main --tags`.
+3. El workflow compila, verifica la firma y adjunta `app-debug.apk` al Release.
+   La app lo detectará y ofrecerá la descarga en Ajustes › Actualizaciones.
+
+El procedimiento completo para contribuir está en [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Seguridad
 
@@ -82,3 +102,18 @@ Pruebas de UI: `cd app && node scripts/smoke.mjs`.
 - El WebView no hace peticiones de red (`connect-src 'none'`): todo pasa por el puente nativo.
 - El túnel remoto cifra el transporte; el relay no ve el contenido.
 - No se incluyen secretos en el repositorio.
+
+Reporte de vulnerabilidades: [Security Advisory privado](https://github.com/rongorus1/RemoteAPPCode/security/advisories/new)
+(ver [SECURITY.md](SECURITY.md)).
+
+## Comunidad y soporte
+
+- 🐞 [Reportar un error](https://github.com/rongorus1/RemoteAPPCode/issues/new?template=bug_report.yml)
+- ✨ [Proponer una funcionalidad](https://github.com/rongorus1/RemoteAPPCode/issues/new?template=feature_request.yml)
+- 🤝 [Abrir una Pull Request](https://github.com/rongorus1/RemoteAPPCode/compare)
+
+## Licencia
+
+Código publicado bajo [licencia MIT](LICENSE) · © 2026 Rongorus (rongorus1).
+Las dependencias conservan sus propias licencias: consulta
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
